@@ -102,6 +102,17 @@ html.scan-open,body.scan-open{overflow:hidden!important;height:100%;touch-action
 .summary-select b{font-size:12px;color:#6d28d9}.summary-select span{font-size:15px;font-weight:800;margin-top:4px;word-break:break-all}
 .summary-select small{font-size:10px;color:#7c3aed;margin-top:5px}
 .danger-outline{width:100%;margin-top:14px;background:#fff;color:#b91c1c;border:1px solid #fca5a5}
+#resetAllWorkDialog {
+  width: min(420px, calc(100% - 32px));
+  padding: 20px;
+  border: 1px solid #cbd5e1;
+  border-radius: 16px;
+  background: #fff;
+  color: #0f172a;
+}
+#resetAllWorkDialog::backdrop { background: rgb(15 23 42 / 55%); }
+#resetAllWorkDialog h2 { margin: 0 0 8px; font-size: 1.15rem; }
+#resetAllWorkDialog p { margin: 0 0 16px; line-height: 1.5; }
 .csv-only{grid-template-columns:1fr}
 .code-edit-modal{position:fixed;inset:0;z-index:1100;background:rgba(15,23,42,.72);display:flex;align-items:flex-end;justify-content:center;padding:16px}
 .code-edit-sheet{width:min(100%,520px);background:#fff;border-radius:20px;padding:20px;box-shadow:0 24px 70px rgba(0,0,0,.28)}

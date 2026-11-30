@@ -7,10 +7,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="자산바코드 스캐너">
-  <title>자산바코드 스캐너 v1.0.28</title>
+  <title>자산바코드 스캐너 v1.0.29</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=1.0.28">
+  <link rel="stylesheet" href="./styles.css?v=1.0.29">
 </head>
 <body>
 <div id="updateBanner" class="update-banner hidden" role="status" aria-live="polite">
@@ -22,7 +22,7 @@
 <header>
   <div>
     <h1>자산바코드 스캐너</h1>
-    <p>신규 증설 또는 재배치 작업을 선택하여 등록 · v1.0.28</p>
+    <p>신규 증설 또는 재배치 작업을 선택하여 등록 · v1.0.29</p>
   </div>
 </header>
 
@@ -39,7 +39,19 @@
       <button id="newInstallModeBtn" class="mode-choice" type="button"><strong>신규 증설</strong><small>기존 Rack·Shelf·Slot 순차 스캔 방식으로 작업합니다.</small></button>
       <button id="relocationModeBtn" class="mode-choice" type="button"><strong>재배치</strong><small>재배치 전·후 위치정보와 유니트바코드를 등록합니다.</small></button>
     </div>
+    <button id="resetAllWorkBtn" class="danger-outline" type="button">전체 데이터 초기화</button>
   </section>
+
+  <dialog id="resetAllWorkDialog" aria-labelledby="resetAllWorkTitle" aria-describedby="resetAllWorkDescription">
+    <form id="resetAllWorkForm" method="dialog">
+      <h2 id="resetAllWorkTitle">전체 데이터를 초기화할까요?</h2>
+      <p id="resetAllWorkDescription">신규 증설과 재배치의 저장 데이터 및 입력 중인 내용이 모두 삭제됩니다. 삭제한 데이터는 복구할 수 없습니다.</p>
+      <div class="inline buttons">
+        <button class="secondary" type="submit" autofocus>취소</button>
+        <button id="confirmResetAllWorkBtn" class="danger" type="submit">확인</button>
+      </div>
+    </form>
+  </dialog>
 
   <section class="card section-basic hidden" id="siteSection">
     <div class="mode-switch-row"><button id="newChangeModeBtn" class="plain-button" type="button">작업 유형 다시 선택</button></div>
@@ -319,6 +331,6 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"
   crossorigin="anonymous"
   onerror="this.onerror=null;this.src='https://unpkg.com/xlsx-js-style@1.2.0/dist/xlsx.bundle.js';"></script>
-<script src="./app.js?v=1.0.28"></script>
+<script src="./app.js?v=1.0.29"></script>
 </body>
 </html>

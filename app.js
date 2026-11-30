@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 
-var APP_VERSION="1.0.28";
+var APP_VERSION="1.0.29";
 var pendingServiceWorker=null;
 var updateReloading=false;
 var preparedShareCache={};
@@ -10,6 +10,7 @@ var editingRelocationId="";
 var editingNewRecordId="";
 var RECORD_KEY="rss_records_v3";
 var CONFIG_KEY="rss_config_v4";
+var workResetGeneration=0;
 
 var UNIT_OPTIONS={
   "OSN6800/9800 UPS":["12DCP","13DCP","12LSX","14LSX","15LSC","17LSC","19LSC","15LTX","17LTX","12LOG","11LOA","12TMX"],
@@ -373,6 +374,32 @@ function selectWorkMode(mode){
   hide("modeGateSection");updateUI();window.scrollTo({top:0,behavior:"smooth"});
 }
 function changeWorkMode(){stopScanner(true);setNewEditMode("");setRelocationEditMode("");state.workMode="";state.started=false;show("modeGateSection");updateUI();window.scrollTo({top:0,behavior:"smooth"});}
+function resetAllWorkData(){
+  try{
+    localStorage.removeItem(CONFIG_KEY);
+    localStorage.removeItem(RECORD_KEY);
+  }catch(err){
+    console.error("work data reset failed",err);
+    toast("전체 데이터를 초기화하지 못했습니다. 다시 시도해 주세요.");
+    return;
+  }
+  workResetGeneration++;
+  state.records=[];
+  state.workMode="";
+  preparedShareCache={};
+  stopScanner(true);
+  clearNewWorkForm();
+  clearRelocationForm();
+  state.editingStage=null;
+  $("editManualCode").value="";
+  $("photoScanInput").value="";
+  $("relocationImportInput").value="";
+  $("recordsPreviewList").replaceChildren();
+  showRecordPanel("new");
+  updateUI();
+  if(!$("updateBanner").classList.contains("hidden"))showUpdateAvailable(pendingServiceWorker);
+  toast("신규 증설과 재배치 데이터를 모두 초기화했습니다.");
+}
 function setNewEditMode(id){
   editingNewRecordId=id||"";
   text("saveSlotBtn",editingNewRecordId?"신규 증설 정보 수정 저장":"현재 Slot 저장 후 다음 Slot 스캔");
@@ -441,8 +468,11 @@ async function importRelocationXlsx(file){
   if(!file)return;
   if(file.size>10*1024*1024){toast("10MB 이하의 재배치 XLSX 파일을 선택하세요.");return;}
   if(!window.XLSX||!XLSX.utils||typeof XLSX.read!=="function"){toast("XLSX 불러오기 모듈을 사용할 수 없습니다. 인터넷 연결 후 다시 시도해 주세요.");return;}
+  var resetGeneration=workResetGeneration;
   try{
-    var workbook=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:false});
+    var buffer=await file.arrayBuffer();
+    if(resetGeneration!==workResetGeneration)return;
+    var workbook=XLSX.read(buffer,{type:"array",cellDates:false});
     var sheet=workbook.Sheets[workbook.SheetNames.indexOf("재배치")>=0?"재배치":workbook.SheetNames[0]];
     if(!sheet)throw new Error("worksheet missing");
     var rows=XLSX.utils.sheet_to_json(sheet,{header:1,defval:"",raw:false});
@@ -458,7 +488,11 @@ async function importRelocationXlsx(file){
     saveLocal();renderRecords();showRecordPanel("relocation");
     if(imported.length===1)loadRelocationRecord(imported[0].id);
     else{$("relocationRecordsPanel").scrollIntoView({behavior:"smooth",block:"start"});toast(imported.length+"건을 불러왔습니다. 수정할 데이터의 불러오기 버튼을 선택하세요.");}
-  }catch(err){console.error("relocation XLSX import failed",err);toast("재배치 XLSX를 불러오지 못했습니다. 이 앱에서 내보낸 재배치 파일인지 확인하세요.");}
+  }catch(err){
+    if(resetGeneration!==workResetGeneration)return;
+    console.error("relocation XLSX import failed",err);
+    toast("재배치 XLSX를 불러오지 못했습니다. 이 앱에서 내보낸 재배치 파일인지 확인하세요.");
+  }
 }
 
 function startWork(){
@@ -581,25 +615,27 @@ function applyEditedManual(){
   }
   saveLocal();updateUI();closeCodeEdit();toast(stageLabel(stage)+" 값을 수정했습니다.");
 }
+function clearNewWorkForm(){
+  setNewEditMode("");
+  state.ring="";state.office="";state.rack="";state.shelf="";state.slot="";
+  state.skipRack=false;state.skipShelf=false;state.stage="rack";state.started=false;
+  ["ringName","officeName","manualCode","slotCode","wavelength","slotNumber","unitCategory","manualUnitName","memo"].forEach(function(id){
+    $(id).value="";
+  });
+  populateUnitNames();
+  $("skipRack").checked=false;$("skipShelf").checked=false;
+}
 function resetCurrentInput(){
   if(!confirm("입력 중인 기본정보와 Rack·Shelf·Slot 값을 모두 초기화하시겠습니까?\\n저장된 XLSX 데이터는 삭제되지 않습니다."))return;
   stopScanner(true).then(function(){
-    setNewEditMode("");
-    state.ring="";state.office="";state.rack="";state.shelf="";state.slot="";
-    state.skipRack=false;state.skipShelf=false;state.stage="rack";state.started=false;
-    ["ringName","officeName","manualCode","slotCode","wavelength","slotNumber","unitCategory","manualUnitName","memo"].forEach(function(id){
-      if($(id))$(id).value="";
-    });
-    populateUnitNames();
-    $("skipRack").checked=false;$("skipShelf").checked=false;
-    hide("workflowSection");hide("slotSection");
-    show("siteSection");show("startWorkBtn");hide("editWorkBtn");
+    clearNewWorkForm();
     saveLocal();updateUI();toast("입력 중인 정보를 초기화했습니다.");
     window.scrollTo({top:0,behavior:"smooth"});
   });
 }
 function scanPhotoFile(file){
   if(!file)return;
+  var resetGeneration=workResetGeneration;
   ensureScannerLibrary().then(async function(){
     setScannerStatus("고해상도 사진을 ZXing-C++로 분석하고 있습니다.");
     var direct=await window.ZXingWASM.readBarcodes(file,{formats:activeFormats(),tryHarder:true,tryRotate:true,tryInvert:true,tryDenoise:true,tryDownscale:true,maxNumberOfSymbols:4,minLineCount:1,textMode:"Plain"});
@@ -610,9 +646,13 @@ function scanPhotoFile(file){
     var nativeResult=await decodeWithNative(c);if(nativeResult){bmp.close&&bmp.close();return nativeResult;}
     var img=ctx.getImageData(0,0,c.width,c.height),z=await decodeWithZXing(img);bmp.close&&bmp.close();return z;
   }).then(function(result){
+    if(resetGeneration!==workResetGeneration)return;
     if(!result||!result.text)throw new Error("not found");
     return stopScanner(true).then(function(){applyCode(result.text,result.format||"ZXing-C++ 사진",false);});
-  }).catch(function(err){console.error(err);setScannerStatus("사진에서 코드를 찾지 못했습니다.","error");toast("사진에서 코드를 인식하지 못했습니다.");})
+  }).catch(function(err){
+    if(resetGeneration!==workResetGeneration)return;
+    console.error(err);setScannerStatus("사진에서 코드를 찾지 못했습니다.","error");toast("사진에서 코드를 인식하지 못했습니다.");
+  })
   .finally(function(){$("photoScanInput").value="";});
 }
 function getRegionRects(video){
@@ -728,6 +768,7 @@ function recordDecodeTime(ms){
 }
 async function decodeFrame(){
   if(!state.scanning||state.decodeBusy||state.scanLocked)return;
+  var resetGeneration=workResetGeneration;
   var video=$("scannerVideo");if(!video.videoWidth||video.readyState<2)return;analyzeFrameQuality(video);if(state.focusPending)return;
   var cfg=profileConfig(),now=performance.now();if(now-state.lastDecodeAt<cfg.interval)return;
   if(cfg.qualitySkip&&(state.quality.brightness<30||state.quality.sharpness<3))return;
@@ -752,6 +793,7 @@ async function decodeFrame(){
         fastResults=await Promise.all([decodeWithNative(fastFrame.canvas),decodeWithZXing(fastFrame.imageData,false),decodeWithZXing(rotatedFastFrame.imageData,false)]);
       }else fastResults=await Promise.all([decodeWithNative(fastFrame.canvas),decodeWithZXing(fastFrame.imageData,false)]);
     }
+    if(resetGeneration!==workResetGeneration)return;
     var fastHits=0;
     for(var fr=0;fr<fastResults.length&&!state.scanLocked;fr++){
       var fastResult=fastResults[fr];if(!fastResult)continue;fastHits++;
@@ -766,10 +808,11 @@ async function decodeFrame(){
       var f2=renderRegion(video,rect2,(variant+1)%4);
       setScannerStatus(stageLabel(state.stage)+" 정밀 보강 탐색 · 2영역 병렬 · 시도 "+state.decodeAttempts,"ready");
       var results=await Promise.all([decodeWithZXing(img1,true),decodeWithZXing(f2.imageData,true)]);
+      if(resetGeneration!==workResetGeneration)return;
       for(var i=0;i<results.length&&!state.scanLocked;i++){var result=results[i];if(result){state.zxingHit={value:normalizeDecodedValue(result.text),at:Date.now()};onScan(result.text,result);}}
     }
-  }catch(e){state.decodeErrors++;state.lastDecodeError=e&&e.message||String(e);if(state.decodeErrors<4||state.decodeErrors%20===0)console.warn("decode error",e);}
-  finally{recordDecodeTime(performance.now()-started);state.decodeBusy=false;}
+  }catch(e){if(resetGeneration===workResetGeneration){state.decodeErrors++;state.lastDecodeError=e&&e.message||String(e);if(state.decodeErrors<4||state.decodeErrors%20===0)console.warn("decode error",e);}}
+  finally{if(resetGeneration===workResetGeneration){recordDecodeTime(performance.now()-started);state.decodeBusy=false;}}
 }
 
 function scanningLoop(){if(!state.scanning)return;decodeFrame();state.animationId=requestAnimationFrame(scanningLoop);}
@@ -994,11 +1037,14 @@ async function startAutoFocusMonitor(){
 }
 async function startScanner(){
   if(state.scanning)return;
+  var resetGeneration=workResetGeneration;
   openScannerModal();updateModeUI();resetCandidates();setScannerStatus("ZXing-C++ WASM 엔진을 준비하고 있습니다.");
   try{
     await ensureScannerLibrary();if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error("카메라 API 미지원");
     if(!state.videoDevices.length){var permission=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});permission.getTracks().forEach(function(t){t.stop();});await waitMs(120);}
-    var devices=await navigator.mediaDevices.enumerateDevices();populateCameraSelect(devices,state.selectedCameraId);
+    var devices=await navigator.mediaDevices.enumerateDevices();
+    if(resetGeneration!==workResetGeneration)return;
+    populateCameraSelect(devices,state.selectedCameraId);
     var chosen=state.selectedCameraId
       ?state.videoDevices.find(function(d){return d.deviceId===state.selectedCameraId;})
       :await selectBestRearCamera(devices);
@@ -1006,17 +1052,26 @@ async function startScanner(){
       ?{deviceId:{exact:chosen.deviceId},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}}
       :{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}};
     var constraints={audio:false,video:videoConstraints};
+    var stream;
+    if(resetGeneration!==workResetGeneration)return;
     try{
-      state.stream=await navigator.mediaDevices.getUserMedia(constraints);
+      stream=await navigator.mediaDevices.getUserMedia(constraints);
     }catch(cameraError){
+      if(resetGeneration!==workResetGeneration)return;
       if(state.selectedCameraId||!chosen)throw cameraError;
       state.autoSelectedCameraId="";
-      state.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}}});
+      stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}}});
     }
+    if(resetGeneration!==workResetGeneration){stream.getTracks().forEach(function(t){t.stop();});return;}
+    state.stream=stream;
     var video=$("scannerVideo");video.srcObject=state.stream;await video.play();
+    if(resetGeneration!==workResetGeneration)return;
     state.scanning=true;state.scanLocked=false;state.decodeBusy=false;state.frameIndex=0;state.decodeAttempts=0;state.decodeErrors=0;state.regionIndex=0;state.variantIndex=0;state.lastDecodeError="";state.scanStartedAt=performance.now();state.fastMissSince=state.scanStartedAt;state.decodeTimes=[];state.lastFrameSignature=null;state.nativeHit=null;state.zxingHit=null;
     setScannerStatus(stageLabel(state.stage)+" 인식 대기 · "+(state.autoFocusEnabled?"자동초점":"자동초점 OFF")+" · 다중 프레임 검증","ready");setupCameraControls();await startAutoFocusMonitor();scanningLoop();
-  }catch(err){console.error(err);state.scanning=false;setScannerStatus("카메라 또는 WASM 엔진을 실행하지 못했습니다: "+(err.message||err),"error");}
+  }catch(err){
+    if(resetGeneration!==workResetGeneration)return;
+    console.error(err);state.scanning=false;setScannerStatus("카메라 또는 WASM 엔진을 실행하지 못했습니다: "+(err.message||err),"error");
+  }
 }
 function stopScanner(closeModal){
   if(state.animationId)cancelAnimationFrame(state.animationId);
@@ -1242,6 +1297,10 @@ async function shareRecordText(filterType){
 
 $("newInstallModeBtn").addEventListener("click",function(){selectWorkMode("new");});
 $("relocationModeBtn").addEventListener("click",function(){selectWorkMode("relocation");});
+$("resetAllWorkBtn").addEventListener("click",function(){$("resetAllWorkDialog").showModal();});
+$("resetAllWorkForm").addEventListener("submit",function(event){
+  if(event.submitter===$("confirmResetAllWorkBtn"))resetAllWorkData();
+});
 $("changeModeBtn").addEventListener("click",changeWorkMode);
 $("newChangeModeBtn").addEventListener("click",changeWorkMode);
 $("scanUnitBarcodeBtn").addEventListener("click",startUnitBarcodeScan);
