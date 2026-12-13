@@ -7,10 +7,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="자산바코드 스캐너">
-  <title>자산바코드 스캐너 v1.0.29</title>
+  <title>자산바코드 스캐너 v1.1.0</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=1.0.29">
+  <link rel="stylesheet" href="./styles.css?v=1.1.0">
 </head>
 <body>
 <div id="updateBanner" class="update-banner hidden" role="status" aria-live="polite">
@@ -19,197 +19,65 @@
   <button id="applyUpdateBtn" type="button">지금 업데이트</button>
   <button id="dismissUpdateBtn" class="update-dismiss" type="button" aria-label="업데이트 안내 닫기">×</button>
 </div>
-<header>
-  <div>
-    <h1>자산바코드 스캐너</h1>
-    <p>신규 증설 또는 재배치 작업을 선택하여 등록 · v1.0.29</p>
-  </div>
-</header>
 
-<main>
-  <section class="card">
-    <div id="envStatus" class="status warn">실행 환경을 확인하고 있습니다.</div>
-    <p class="hint">GitHub Pages HTTPS 주소를 iPhone Safari 또는 Android Chrome에서 직접 열어 주세요.</p>
-  </section>
-
-
-  <section class="card mode-gate" id="modeGateSection">
-    <div class="section-title"><span class="step">1</span><h2>작업 유형 선택</h2></div>
-    <div class="mode-choice-grid">
-      <button id="newInstallModeBtn" class="mode-choice" type="button"><strong>신규 증설</strong><small>기존 Rack·Shelf·Slot 순차 스캔 방식으로 작업합니다.</small></button>
-      <button id="relocationModeBtn" class="mode-choice" type="button"><strong>재배치</strong><small>재배치 전·후 위치정보와 유니트바코드를 등록합니다.</small></button>
-    </div>
-    <button id="resetAllWorkBtn" class="danger-outline" type="button">전체 데이터 초기화</button>
-  </section>
-
-  <dialog id="resetAllWorkDialog" aria-labelledby="resetAllWorkTitle" aria-describedby="resetAllWorkDescription">
-    <form id="resetAllWorkForm" method="dialog">
-      <h2 id="resetAllWorkTitle">전체 데이터를 초기화할까요?</h2>
-      <p id="resetAllWorkDescription">신규 증설과 재배치의 저장 데이터 및 입력 중인 내용이 모두 삭제됩니다. 삭제한 데이터는 복구할 수 없습니다.</p>
-      <div class="inline buttons">
-        <button class="secondary" type="submit" autofocus>취소</button>
-        <button id="confirmResetAllWorkBtn" class="danger" type="submit">확인</button>
-      </div>
-    </form>
-  </dialog>
-
-  <section class="card section-basic hidden" id="siteSection">
-    <div class="mode-switch-row"><button id="newChangeModeBtn" class="plain-button" type="button">작업 유형 다시 선택</button></div>
-    <div class="section-title">
-      <span class="step">2</span>
-      <h2>신규 증설 기본정보</h2>
-    </div>
-
-    <label for="ringName">링명 <em>필수</em></label>
-    <input id="ringName" autocomplete="off" placeholder="예: 서울-중부 Ring">
-
-    <label for="officeName">국사명 <em>필수</em></label>
-    <input id="officeName" autocomplete="off" placeholder="예: 관악국사">
-
-    <div class="option-grid">
-      <label class="check-card">
-        <input id="skipRack" type="checkbox">
-        <span><strong>Rack 스캔 생략</strong><small>Rack 바코드가 없거나 필요하지 않은 경우</small></span>
-      </label>
-      <label class="check-card">
-        <input id="skipShelf" type="checkbox">
-        <span><strong>Shelf 스캔 생략</strong><small>Shelf 바코드가 없거나 필요하지 않은 경우</small></span>
-      </label>
-    </div>
-
-    <button id="startWorkBtn" class="primary" type="button">작업 시작</button>
-    <button id="editWorkBtn" class="secondary hidden" type="button">기본정보 수정</button>
-  </section>
-
-  <section class="card section-scan hidden" id="workflowSection">
-    <div class="section-title">
-      <span class="step">3</span>
-      <h2>순차 스캔</h2>
-    </div>
-
-    <div class="summary-grid">
-      <div><b>링명</b><span id="ringView">-</span></div>
-      <div><b>국사명</b><span id="officeView">-</span></div>
-      <button id="rackSelectBtn" class="summary-select" type="button"><b>Rack</b><span id="rackView">-</span><small>선택하여 수정</small></button>
-      <button id="shelfSelectBtn" class="summary-select" type="button"><b>Shelf</b><span id="shelfView">-</span><small>선택하여 수정</small></button>
-      <button id="slotSelectBtn" class="summary-select" type="button"><b>Slot</b><span id="slotView">-</span><small>선택하여 수정</small></button>
-      <div><b>다음 단계</b><span id="stageView">-</span></div>
-    </div>
-
-    <div id="stageNotice" class="status info"></div>
-
-    <button id="scanBtn" class="primary scan-launch" type="button">카메라 스캔 시작</button>
-    <p class="scan-help">인식이 어려우면 팝업에서 <b>1D 바코드</b> 또는 <b>QR 전용</b> 모드로 변경하세요.</p>
-
-    <label for="manualCode">수동 입력</label>
-    <div class="inline">
-      <input id="manualCode" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" maxlength="64" placeholder="영문 대문자와 숫자만 입력">
-      <button id="manualBtn" class="secondary compact" type="button">확인</button>
-    </div>
-
-    <button id="resetCurrentBtn" class="danger-outline" type="button">입력 중인 정보 전체 초기화</button>
-  </section>
-
-  <section class="card section-detail hidden" id="slotSection">
-    <div class="section-title">
-      <span class="step">4</span>
-      <h2>Slot 상세정보</h2>
-    </div>
-    <p id="newEditNotice" class="edit-notice hidden">저장된 신규 증설 데이터를 수정하고 있습니다.</p>
-
-    <label for="slotCode">Slot 바코드·QR 값</label>
-    <input id="slotCode" readonly>
-
-    <label for="wavelength">Wavelength</label>
-    <input id="wavelength" autocomplete="off" placeholder="예: 193.10 THz 또는 1552.52 nm">
-
-    <label for="slotNumber">Slot Number <em>첫 글자 0~9/A~F + 숫자 2자리</em></label>
-    <input id="slotNumber" inputmode="text" autocapitalize="characters" spellcheck="false" maxlength="3" placeholder="예: F03, A15, 307">
-
-    <label for="unitCategory">장비 카테고리</label>
-    <select id="unitCategory">
-      <option value="">카테고리를 선택하세요</option>
-      <option value="OSN6800/9800 UPS">OSN6800/9800 UPS</option>
-      <option value="OSN9800 M12">OSN9800 M12</option>
-    </select>
-
-    <label for="unitName">유니트명</label>
-    <select id="unitName" disabled>
-      <option value="">먼저 장비 카테고리를 선택하세요</option>
-    </select>
-
-    <label for="manualUnitName">유니트명 직접 입력 <em>선택 목록에 없을 때</em></label>
-    <input id="manualUnitName" autocomplete="off" maxlength="80" placeholder="유니트명을 직접 입력하세요">
-    <p class="optional-note">직접 입력하면 장비 카테고리와 유니트명을 선택하지 않아도 저장할 수 있습니다.</p>
-
-    <label for="memo">비고</label>
-    <textarea id="memo" rows="3" placeholder="선택 입력"></textarea>
-
-    <button id="saveSlotBtn" class="success" type="button">현재 Slot 저장 후 다음 Slot 스캔</button>
-    <button id="cancelNewEditBtn" class="secondary hidden" type="button">수정 취소</button>
-    <button id="cancelSlotBtn" class="secondary" type="button">Slot 입력 취소</button>
-  </section>
-
-
-  <section class="card hidden" id="relocationSection">
-    <div class="mode-switch-row"><button id="changeModeBtn" class="plain-button" type="button">작업 유형 다시 선택</button></div>
-    <div class="section-title"><span class="step">2</span><h2>재배치 정보 입력</h2></div>
-    <p id="relocationEditNotice" class="edit-notice hidden">저장된 재배치 데이터를 수정하고 있습니다.</p>
-    <p class="optional-note">모든 항목은 선택 입력입니다. 유니트바코드만 스캔해 저장할 수도 있습니다.</p>
-    <div class="relocation-grid">
-      <div class="relocation-group relocation-before">
-        <h3>재배치 전</h3>
-        <label for="beforeOffice">국사</label><input id="beforeOffice" autocomplete="off" placeholder="예: 관악국사">
-        <label for="beforeRing">링명</label><input id="beforeRing" autocomplete="off" placeholder="예: 서울-중부 Ring">
-        <label for="beforeSlot">슬롯</label><input id="beforeSlot" autocomplete="off" placeholder="예: F03">
-        <label for="beforeWavelength">파장</label><input id="beforeWavelength" autocomplete="off" placeholder="예: 193.10 THz / 1552.52 nm">
-      </div>
-      <div class="relocation-group relocation-after">
-        <h3>재배치 후</h3>
-        <label for="afterOffice">국사</label><input id="afterOffice" autocomplete="off" placeholder="예: 구로국사">
-        <label for="afterRing">링명</label><input id="afterRing" autocomplete="off" placeholder="예: 서울-서부 Ring">
-        <label for="afterSlot">슬롯</label><input id="afterSlot" autocomplete="off" placeholder="예: A15">
-        <label for="afterWavelength">파장</label><input id="afterWavelength" autocomplete="off" placeholder="예: 193.20 THz / 1551.72 nm">
-      </div>
-    </div>
-    <label for="relocationUnitCategory">장비 카테고리</label>
-    <select id="relocationUnitCategory"><option value="">카테고리를 선택하세요</option><option value="OSN6800/9800 UPS">OSN6800/9800 UPS</option><option value="OSN9800 M12">OSN9800 M12</option></select>
-    <label for="relocationUnitName">유니트명</label>
-    <select id="relocationUnitName" disabled><option value="">먼저 장비 카테고리를 선택하세요</option></select>
-    <label for="relocationManualUnitName">유니트명 직접 입력 <em>선택 목록에 없을 때</em></label>
-    <input id="relocationManualUnitName" autocomplete="off" maxlength="80" placeholder="유니트명을 직접 입력하세요">
-    <p class="optional-note">직접 입력하면 장비 카테고리와 유니트명을 선택하지 않아도 저장할 수 있습니다.</p>
-    <label for="unitBarcode">유니트바코드</label>
-    <div class="unit-barcode-row"><input id="unitBarcode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="스캔 또는 수동 입력"><button id="scanUnitBarcodeBtn" class="primary compact" type="button">카메라 스캔</button></div>
-    <label for="relocationMemo">비고</label><textarea id="relocationMemo" rows="3" placeholder="선택 입력"></textarea>
-    <button id="saveRelocationBtn" class="success" type="button">재배치 정보 저장</button>
-    <button id="cancelRelocationEditBtn" class="secondary hidden" type="button">수정 취소</button>
-    <button id="resetRelocationBtn" class="danger-outline" type="button">입력값 초기화</button>
-  </section>
-
-  <section class="card section-data hidden" id="dataSection">
-    <div class="section-title">
-      <span class="step">4</span>
-      <h2>저장 데이터</h2>
-    </div>
-    <div class="record-tabs" role="tablist">
-      <button id="newRecordsTab" class="record-tab active" type="button">신규 증설 <span id="newRecordCount" class="badge">0</span></button>
-      <button id="relocationRecordsTab" class="record-tab" type="button">재배치 <span id="relocationRecordCount" class="badge">0</span></button>
-    </div>
-    <div id="newRecordsPanel" class="record-panel">
-      <div class="record-export-actions"><button id="newPreviewBtn" class="preview-button record-export" type="button">전체 미리보기</button><button id="newCsvBtn" class="success record-export" type="button">신규 증설 XLSX 내보내기</button><button id="newShareBtn" class="kakao-share record-export" type="button">카카오톡 파일+내용 공유</button><button id="deleteAllNewBtn" class="record-delete-all record-export" type="button">신규 증설 모두 삭제</button></div>
-      <div class="table-wrap"><table><thead><tr><th>No.</th><th>국사/링명</th><th>Rack</th><th>Shelf</th><th>Slot</th><th>파장</th><th>장비</th><th>유니트명</th><th>유니트 바코드</th><th>비고</th><th>등록시각</th><th>작업</th></tr></thead><tbody id="newRecordBody"></tbody></table></div>
-    </div>
-    <div id="relocationRecordsPanel" class="record-panel hidden">
-      <div class="record-export-actions"><button id="relocationPreviewBtn" class="preview-button record-export" type="button">전체 미리보기</button><button id="relocationCsvBtn" class="success record-export" type="button">재배치 XLSX 내보내기</button><button id="relocationImportBtn" class="secondary record-export" type="button">재배치 XLSX 불러오기</button><button id="relocationShareBtn" class="kakao-share record-export" type="button">카카오톡 파일+내용 공유</button><button id="deleteAllRelocationBtn" class="record-delete-all record-export" type="button">재배치 모두 삭제</button><input id="relocationImportInput" class="hidden" type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"></div>
-      <div class="table-wrap"><table><thead><tr><th>No.</th><th>재배치 전</th><th>장비</th><th>유니트명</th><th>유니트 바코드</th><th>재배치 후</th><th>상태</th><th>비고</th><th>등록시각</th><th>작업</th></tr></thead><tbody id="relocationRecordBody"></tbody></table></div>
-    </div>
-  </section>
+<main id="ui">
+<div id="home">
+<h1><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M3 9V4h5M16 4h5v5M3 15v5h5M21 15v5h-5M6 9v6M10 9v6M13 9v6M17 9v6"/></svg> 자산바코드 스캐너</h1>
+<div id="envStatus"></div>
+<section class="total"><div>전체 저장 데이터<strong id="count"></strong></div><button data-list><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M7 6h14M7 12h14M7 18h14M3 6h.2M3 12h.2M3 18h.2"/></svg> 전체 목록 보기</button></section>
+<section class="new mode"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M3 4h18v6H3zM3 14h18v6H3zM7 7h1M7 17h1"/></svg> 신규 증설</h2><p>Rack · Shelf · Slot 순서로 장비를 등록합니다.</p><button class="primary" id="newInstallModeBtn">신규 증설 시작</button></section>
+<section class="rel mode"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M3 7h18l-4-4M21 17H3l4 4"/></svg> 재배치</h2><p>유니트와 재배치 전후 정보를 등록합니다.</p><button class="primary" id="relocationModeBtn">재배치 시작</button></section>
+<footer><button class="danger" id="resetAllWorkBtn">전체 데이터 초기화</button><small id="version"></small></footer>
+</div>
+<dialog aria-describedby="resetAllWorkDescription" aria-labelledby="resetAllWorkTitle" id="resetAllWorkDialog">
+<form id="resetAllWorkForm" method="dialog">
+<h2 id="resetAllWorkTitle">전체 데이터를 초기화할까요?</h2>
+<p id="resetAllWorkDescription">신규 증설과 재배치의 저장 데이터 및 입력 중인 내용이 모두 삭제됩니다. 삭제한 데이터는 복구할 수 없습니다.</p>
+<div class="inline buttons">
+<button autofocus="" class="secondary" type="submit">취소</button>
+<button class="danger" id="confirmResetAllWorkBtn" type="submit">확인</button>
+</div>
+</form>
+</dialog>
+<div id="new" class="new" hidden>
+<div class="top"><button data-back aria-label="뒤로"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M15 5l-7 7 7 7"/></svg></button><h1><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M3 4h18v6H3zM3 14h18v6H3zM7 7h1M7 17h1"/></svg> 신규 증설</h1><button data-list>전체 목록</button></div>
+<section><h2>기본 정보</h2><label class="field"><span>링명</span><input autocomplete="off" id="ringName" placeholder="예: 서울-중부 Ring"/></label><label class="field"><span>국사명</span><input autocomplete="off" id="officeName" placeholder="예: 관악국사"/></label></section>
+<section><h2>바코드 스캔</h2><small>직접 입력하거나 스캔하세요.</small>
+<div class="codes"><label for="rackCode">Rack</label><input autocomplete="off" id="rackCode"><button data-scan="rack"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M3 9V4h5M16 4h5v5M3 15v5h5M21 15v5h-5M6 9v6M10 9v6M13 9v6M17 9v6"/></svg> 스캔</button><label><input id="skipRack" type="checkbox"/> 생략</label></div><div class="codes"><label for="shelfCode">Shelf</label><input autocomplete="off" id="shelfCode"><button data-scan="shelf"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M3 9V4h5M16 4h5v5M3 15v5h5M21 15v5h-5M6 9v6M10 9v6M13 9v6M17 9v6"/></svg> 스캔</button><label><input id="skipShelf" type="checkbox"/> 생략</label></div><div class="codes"><label for="slotCode">Slot</label><input autocomplete="off" id="slotCode"/><button data-scan="slot"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M3 9V4h5M16 4h5v5M3 15v5h5M21 15v5h-5M6 9v6M10 9v6M13 9v6M17 9v6"/></svg> 스캔</button></div></section>
+<section><h2>Slot 상세정보</h2><label class="field"><span>슬롯 번호</span><input autocapitalize="characters" id="slotNumber" inputmode="text" maxlength="3" placeholder="예: F03, A15, 307" spellcheck="false"/></label><label class="field"><span>파장</span><input autocomplete="off" id="wavelength" placeholder="예: 193.10 THz 또는 1552.52 nm"/></label><label class="field"><span>장비 카테고리</span><select id="unitCategory">
+<option value="">카테고리를 선택하세요</option>
+<option value="OSN6800/9800 UPS">OSN6800/9800 UPS</option>
+<option value="OSN9800 M12">OSN9800 M12</option>
+</select></label><label class="field"><span>유니트명</span><select disabled="" id="unitName">
+<option value="">먼저 장비 카테고리를 선택하세요</option>
+</select></label><label class="field"><span>유니트명 직접 입력</span><input autocomplete="off" id="manualUnitName" maxlength="80" placeholder="목록에 없을 때"/></label><label class="field"><span>비고</span><textarea id="memo" placeholder="선택 입력" rows="1"></textarea></label></section>
+<button id="resetCurrentBtn" class="danger">입력 초기화</button>
+<div class="dock"><button data-cancel>취소</button><button class="primary" id="saveSlotBtn">저장 후 다음 Slot</button></div>
+</div>
+<div id="relocation" class="rel" hidden>
+<div class="top"><button data-back aria-label="뒤로"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M15 5l-7 7 7 7"/></svg></button><h1><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M3 7h18l-4-4M21 17H3l4 4"/></svg> 재배치</h1><button data-list>전체 목록</button></div>
+<small>모든 항목은 선택 입력입니다.</small>
+<section><h2>유니트 정보</h2><label class="field"><span>장비 카테고리</span><select id="relocationUnitCategory"><option value="">카테고리를 선택하세요</option><option value="OSN6800/9800 UPS">OSN6800/9800 UPS</option><option value="OSN9800 M12">OSN9800 M12</option></select></label><label class="field"><span>유니트명</span><select disabled="" id="relocationUnitName"><option value="">먼저 장비 카테고리를 선택하세요</option></select></label><label class="field"><span>유니트명 직접 입력</span><input autocomplete="off" id="relocationManualUnitName" maxlength="80" placeholder="목록에 없을 때"/></label><label class="field"><span>유니트 바코드</span><div class="barcode"><input autocapitalize="characters" autocomplete="off" id="unitBarcode" placeholder="스캔 또는 수동 입력" spellcheck="false"/><button id="scanUnitBarcodeBtn"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M3 9V4h5M16 4h5v5M3 15v5h5M21 15v5h-5M6 9v6M10 9v6M13 9v6M17 9v6"/></svg> 스캔</button></div></label><label class="field"><span>비고</span><textarea id="relocationMemo" placeholder="선택 입력" rows="1"></textarea></label></section>
+<section><h2>재배치 정보</h2>
+<div class="place headings"><b>항목</b><b>재배치 전</b><b>재배치 후</b></div>
+<div class="place"><b>링명</b><div><input autocomplete="off" id="beforeRing" placeholder="예: 서울-중부 Ring"/></div><div><input autocomplete="off" id="afterRing" placeholder="예: 서울-서부 Ring"/></div></div><div class="place"><b>국사명</b><div><input autocomplete="off" id="beforeOffice" placeholder="예: 관악국사"/></div><div><input autocomplete="off" id="afterOffice" placeholder="예: 구로국사"/></div></div><div class="place"><b>슬롯</b><div><input autocomplete="off" id="beforeSlot" placeholder="예: F03"/></div><div><input autocomplete="off" id="afterSlot" placeholder="예: A15"/></div></div><div class="place"><b>파장</b><div><input autocomplete="off" id="beforeWavelength" placeholder="예: 193.10 THz / 1552.52 nm"/></div><div><input autocomplete="off" id="afterWavelength" placeholder="예: 193.20 THz / 1551.72 nm"/></div></div></section>
+<button id="resetRelocationBtn" class="danger">입력 초기화</button>
+<div class="dock"><button data-cancel>취소</button><button class="primary" id="saveRelocationBtn">재배치 저장</button></div>
+</div>
+<div id="list" hidden>
+<div class="top"><button data-back aria-label="뒤로"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M15 5l-7 7 7 7"/></svg></button><h1>전체 저장 데이터</h1><button id="manage">관리</button></div>
+<input id="search" type="search" placeholder="바코드, 유니트명, 국사, 슬롯 검색" aria-label="저장 데이터 검색">
+<div class="tabs"><button data-tab="all"></button><button data-tab="new"></button><button data-tab="relocation"></button></div>
+<div id="tools" hidden><button id="relocationImportBtn">재배치 XLSX 불러오기</button><input accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" class="hidden" id="relocationImportInput" type="file"/>
+<button class="danger" id="deleteAllNewBtn">신규 증설 모두 삭제</button><button class="danger" id="deleteAllRelocationBtn">재배치 모두 삭제</button></div>
+<div id="rows"></div>
+<div class="dock exports"><button data-action="preview">미리보기</button><button class="excel" data-action="excel"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M5 2h10l4 4v16H5zM8 10l8 8M16 10l-8 8"/></svg> XLSX 저장</button><button class="kakao" data-action="share"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="currentColor"><path d="M4 16C-2 9 5 3 12 3S25 9 21 15Q18 20 10 19L5 22 6 17z"/></svg> 카카오톡 공유</button></div>
+</div>
+<dialog id="choice"><h2></h2><small>검색과 관계없이 선택한 유형의 전체 기록을 사용합니다.</small>
+<button data-type="new" class="new"></button><button data-type="relocation" class="rel"></button>
+<button data-dismiss>취소</button></dialog>
+<dialog id="changes"><h2>변경사항 확인</h2><div id="diff"></div><div class="dock"><button data-dismiss>돌아가기</button><button id="commit" class="primary">변경사항 저장</button></div></dialog>
 </main>
-
-
-
-
 <div id="recordsPreviewModal" class="records-preview-modal hidden" role="dialog" aria-modal="true" aria-labelledby="recordsPreviewTitle">
   <div class="records-preview-sheet">
     <div class="records-preview-header">
@@ -221,23 +89,10 @@
     </div>
     <div id="recordsPreviewList" class="records-preview-list"></div>
     <div class="records-preview-actions">
-      <button id="previewCsvBtn" class="success" type="button">XLSX 내보내기</button>
-      <button id="previewShareBtn" class="kakao-share" type="button">카카오톡 파일+내용 공유</button>
+      <button id="previewCsvBtn" class="excel" type="button"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="M5 2h10l4 4v16H5zM8 10l8 8M16 10l-8 8"/></svg> XLSX 저장</button>
+      <button id="previewShareBtn" class="kakao" type="button"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="currentColor"><path d="M4 16C-2 9 5 3 12 3S25 9 21 15Q18 20 10 19L5 22 6 17z"/></svg> 카카오톡 공유</button>
       <button id="previewBackBtn" class="secondary" type="button">확인 완료</button>
     </div>
-  </div>
-</div>
-
-<div id="codeEditModal" class="code-edit-modal hidden" role="dialog" aria-modal="true" aria-labelledby="codeEditTitle">
-  <div class="code-edit-sheet">
-    <h2 id="codeEditTitle">바코드 수정</h2>
-    <p id="codeEditCurrent">현재 값</p>
-    <button id="editRescanBtn" class="primary" type="button">재스캔</button>
-    <label for="editManualCode">재수동 입력</label>
-    <input id="editManualCode" autocomplete="off" autocapitalize="characters" spellcheck="false"
-      maxlength="64" placeholder="영문 대문자와 숫자만 입력">
-    <button id="editManualApplyBtn" class="secondary" type="button">수동 입력 반영</button>
-    <button id="closeCodeEditBtn" class="plain-button" type="button">닫기</button>
   </div>
 </div>
 
@@ -331,6 +186,6 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"
   crossorigin="anonymous"
   onerror="this.onerror=null;this.src='https://unpkg.com/xlsx-js-style@1.2.0/dist/xlsx.bundle.js';"></script>
-<script src="./app.js?v=1.0.29"></script>
+<script src="./app.js?v=1.1.0"></script>
 </body>
 </html>

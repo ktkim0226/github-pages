@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 
-var APP_VERSION="1.0.29";
+var APP_VERSION="1.1.0";
 var pendingServiceWorker=null;
 var updateReloading=false;
 var preparedShareCache={};
@@ -14,7 +14,7 @@ var workResetGeneration=0;
 
 var UNIT_OPTIONS={
   "OSN6800/9800 UPS":["12DCP","13DCP","12LSX","14LSX","15LSC","17LSC","19LSC","15LTX","17LTX","12LOG","11LOA","12TMX"],
-  "OSN9800 M12":["G2DCP","G1M504","G2M504","G1M520","G1M210","G3MA08G1","G3MA08GU"]
+  "OSN9800 M12":["G2DCP","G1M504","G1M520","G1M210","G3MA08G1"]
 };
 function fillUnitSelect(categoryId,unitId,selected){
   var category=clean($(categoryId).value),unit=$(unitId),items=UNIT_OPTIONS[category]||[];
@@ -263,22 +263,10 @@ function ensureScannerLibrary(){
   return state.zxingReadyPromise;
 }
 
-function determineStage(){
-  if(!state.skipRack && !state.rack)return "rack";
-  if(!state.skipShelf && !state.shelf)return "shelf";
-  return "slot";
-}
 function stageLabel(s){return s==="rack"?"Rack":s==="shelf"?"Shelf":s==="unitBarcode"?"유니트바코드":"Slot";}
 function setStage(s){
   state.stage=s;state.scanLocked=false;
   updateUI();
-}
-function saveLocal(){
-  localStorage.setItem(RECORD_KEY,JSON.stringify(state.records));
-  localStorage.setItem(CONFIG_KEY,JSON.stringify({
-    ring:state.ring,office:state.office,skipRack:state.skipRack,skipShelf:state.skipShelf,
-    rack:state.rack,shelf:state.shelf
-  }));
 }
 function restoreLocal(){
   try{state.records=JSON.parse(localStorage.getItem(RECORD_KEY)||"[]");if(!Array.isArray(state.records))state.records=[];}catch(e){state.records=[];}
@@ -293,49 +281,18 @@ function restoreLocal(){
   }catch(e){}
 }
 
-function updateUI(){
-  text("ringView",state.ring||"-");text("officeView",state.office||"-");
-  text("rackView",state.skipRack?"생략":(state.rack||"미등록"));text("shelfView",state.skipShelf?"생략":(state.shelf||"미등록"));
-  text("slotView",state.slot||"미등록");text("stageView",stageLabel(state.stage));text("stageNotice",stageLabel(state.stage)+" 바코드 또는 QR 코드를 스캔하세요.");
-  if(state.workMode==="new"){show("siteSection");hide("relocationSection");if(state.started){show("workflowSection");show("dataSection");show("editWorkBtn");hide("startWorkBtn");}else{hide("workflowSection");hide("slotSection");hide("editWorkBtn");show("startWorkBtn");}}
-  else if(state.workMode==="relocation"){hide("siteSection");hide("workflowSection");hide("slotSection");show("relocationSection");show("dataSection");}
-  else{hide("siteSection");hide("workflowSection");hide("slotSection");hide("relocationSection");hide("dataSection");}
-  renderRecords();
-}
-function locationText(office,ring,slot,wavelength){return [office,ring,slot,wavelength].filter(Boolean).join(" / ");}
-function renderRecords(){
-  var newRows=[],relocationRows=[];
-  state.records.forEach(function(r,originalIndex){
-    var type=r.workType||"신규 증설";
-    if(type==="재배치")relocationRows.push({r:r,index:originalIndex});else newRows.push({r:r,index:originalIndex});
-  });
-  text("newRecordCount",String(newRows.length));text("relocationRecordCount",String(relocationRows.length));
-  $("deleteAllNewBtn").disabled=!newRows.length;$("deleteAllRelocationBtn").disabled=!relocationRows.length;
-  $("newRecordBody").innerHTML=newRows.map(function(item,i){var r=item.r;return "<tr class='selectable-record-row"+(editingNewRecordId===r.id?" editing-row":"")+"' tabindex='0' role='button' data-record-id='"+esc(r.id||"")+"' data-record-type='new' aria-label='신규 증설 데이터 불러오기'><td>"+(i+1)+"</td><td>"+esc(locationText(r.office,r.ring,"",""))+"</td><td>"+esc(r.rack||"")+"</td><td>"+esc(r.shelf||"")+"</td><td>"+esc(r.slotNumber||r.slot||"")+"</td><td>"+esc(r.wavelength||"")+"</td><td>"+esc(r.unitCategory||"")+"</td><td>"+esc(r.unitName||"")+"</td><td>"+esc(r.unitBarcode||r.slot||"")+"</td><td>"+esc(r.memo||"")+"</td><td>"+esc(r.updatedAt||r.createdAt||"")+"</td><td><div class='row-actions'><button class='load-new-row' data-id='"+esc(r.id||"")+"' type='button'>불러오기</button><button class='delete-row' data-index='"+item.index+"' type='button'>삭제</button></div></td></tr>";}).join("");
-  $("relocationRecordBody").innerHTML=relocationRows.map(function(item,i){var r=item.r;var completed=!!(clean(r.afterOffice)||clean(r.afterRing)||clean(r.afterSlot)||clean(r.afterWavelength));return "<tr class='selectable-record-row"+(editingRelocationId===r.id?" editing-row":"")+"' tabindex='0' role='button' data-record-id='"+esc(r.id||"")+"' data-record-type='relocation' aria-label='재배치 데이터 불러오기'><td>"+(i+1)+"</td><td class='before-cell'>"+esc(locationText(r.beforeOffice,r.beforeRing,r.beforeSlot,r.beforeWavelength))+"</td><td>"+esc(r.unitCategory||"")+"</td><td>"+esc(r.unitName||"")+"</td><td>"+esc(r.unitBarcode||"")+"</td><td class='after-cell'>"+esc(locationText(r.afterOffice,r.afterRing,r.afterSlot,r.afterWavelength))+"</td><td><span class='record-status "+(completed?"complete":"pending")+"'>"+(completed?"재배치 완료":"재배치 전 저장")+"</span></td><td>"+esc(r.memo||"")+"</td><td>"+esc(r.updatedAt||r.createdAt||"")+"</td><td><div class='row-actions'><button class='load-relocation-row' data-id='"+esc(r.id||"")+"' type='button'>불러오기</button><button class='delete-row' data-index='"+item.index+"' type='button'>삭제</button></div></td></tr>";}).join("");
-  document.querySelectorAll(".load-new-row").forEach(function(btn){btn.addEventListener("click",function(){loadNewRecord(btn.dataset.id);});});
-  document.querySelectorAll(".load-relocation-row").forEach(function(btn){btn.addEventListener("click",function(){loadRelocationRecord(btn.dataset.id);});});
-  document.querySelectorAll(".selectable-record-row").forEach(function(row){
-    function selectRow(event){if(event.target&&event.target.closest&&event.target.closest("button"))return;if(event.type==="keydown"&&event.key!=="Enter"&&event.key!==" ")return;if(event.type==="keydown")event.preventDefault();if(row.dataset.recordType==="relocation")loadRelocationRecord(row.dataset.recordId);else loadNewRecord(row.dataset.recordId);}
-    row.addEventListener("click",selectRow);row.addEventListener("keydown",selectRow);
-  });
-  document.querySelectorAll(".delete-row").forEach(function(btn){btn.addEventListener("click",function(){var index=Number(btn.dataset.index),removed=state.records[index];if(!removed)return;var type=(removed.workType||"신규 증설");if(!confirm(type+" 저장 데이터 1건을 삭제하시겠습니까?\n삭제한 데이터는 복구할 수 없습니다."))return;state.records.splice(index,1);if(removed.id===editingRelocationId)clearRelocationForm();if(removed.id===editingNewRecordId)cancelSlot();saveLocal();renderRecords();toast(type+" 데이터 1건을 삭제했습니다.");});});
-}
-function deleteAllRecordsByType(type){
-  var count=state.records.filter(function(r){return (r.workType||"신규 증설")===type;}).length;
-  if(!count){toast(type+" 저장 데이터가 없습니다.");return;}
-  if(!confirm(type+" 저장 데이터 "+count+"건을 모두 삭제하시겠습니까?\n삭제한 데이터는 복구할 수 없습니다."))return;
-  state.records=state.records.filter(function(r){return (r.workType||"신규 증설")!==type;});
-  if(type==="재배치"&&editingRelocationId)clearRelocationForm();
-  if(type==="신규 증설"&&editingNewRecordId)cancelSlot();
-  saveLocal();renderRecords();toast(type+" 저장 데이터 "+count+"건을 모두 삭제했습니다.");
-}
-function showRecordPanel(kind){
-  var isNew=kind==="new";$("newRecordsTab").classList.toggle("active",isNew);$("relocationRecordsTab").classList.toggle("active",!isNew);$("newRecordsPanel").classList.toggle("hidden",!isNew);$("relocationRecordsPanel").classList.toggle("hidden",isNew);
-}
-
-
 var previewFilterType="신규 증설";
+// Keep the local calendar day, including dates stored by earlier Korean builds.
+function workDate(value){
+  if(value==null||value==="")return "";
+  const raw=String(value).trim();
+  const parts=raw.match(/^(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})(?!\d)/);
+  const pad=n=>String(n).padStart(2,"0");
+  if(parts)return parts[1]+"-"+pad(parts[2])+"-"+pad(parts[3]);
+  const date=value instanceof Date?value:new Date(raw);
+  if(Number.isNaN(date.getTime()))return raw;
+  return date.getFullYear()+"-"+pad(date.getMonth()+1)+"-"+pad(date.getDate());
+}
 function previewValue(value){
   var v=clean(value||"");
   return v?esc(v):'<span class="empty">미입력</span>';
@@ -346,12 +303,13 @@ function previewField(label,value){
 }
 function buildPreviewCard(r,index){
   var type=r.workType||"신규 증설";
-  var top='<div class="preview-record-top"><strong>No. '+(index+1)+' · '+esc(type)+'</strong><time>'+previewValue(r.createdAt||"")+'</time></div>';
+  var top='<div class="preview-record-top"><strong>No. '+(index+1)+' · '+esc(type)+'</strong><time>'+previewValue(workDate(r.createdAt))+'</time></div>';
   if(type==="재배치"){
     return '<article class="preview-record-card">'+top+
-      '<section class="preview-section before"><h3>재배치 전</h3><dl class="preview-fields">'+previewField("국사",r.beforeOffice)+previewField("링명",r.beforeRing)+previewField("슬롯",r.beforeSlot)+previewField("파장",r.beforeWavelength)+'</dl></section>'+
-      '<dl class="preview-fields">'+previewField("장비 카테고리",r.unitCategory)+previewField("유니트명",r.unitName)+previewField("유니트바코드",r.unitBarcode)+previewField("비고",r.memo)+'</dl>'+
-      '<section class="preview-section after"><h3>재배치 후</h3><dl class="preview-fields">'+previewField("국사",r.afterOffice)+previewField("링명",r.afterRing)+previewField("슬롯",r.afterSlot)+previewField("파장",r.afterWavelength)+'</dl></section></article>';
+      '<dl class="preview-fields">'+previewField("장비 카테고리",r.unitCategory)+previewField("유니트명",r.unitName)+previewField("유니트 바코드",r.unitBarcode)+previewField("비고",r.memo)+'</dl>'+
+      '<div class="preview-grid"><b>항목</b><b>재배치 전</b><b>재배치 후</b>'+
+      ["Ring","Office","Slot","Wavelength"].map((key,i)=>"<strong>"+["링명","국사명","슬롯","파장"][i]+"</strong><span>"+previewValue(r["before"+key])+"</span><span>"+previewValue(r["after"+key])+"</span>").join("")+
+      '</div></article>';
   }
   return '<article class="preview-record-card">'+top+'<dl class="preview-fields">'+
     previewField("국사명",r.office)+previewField("링명",r.ring)+previewField("Rack 바코드",r.rack)+previewField("Shelf 바코드",r.shelf)+previewField("Slot 바코드",r.slot)+previewField("Slot Number",r.slotNumber)+previewField("파장",r.wavelength)+previewField("장비 카테고리",r.unitCategory)+previewField("유니트명",r.unitName)+previewField("비고",r.memo)+'</dl></article>';
@@ -368,205 +326,6 @@ function openRecordsPreview(filterType){
 }
 function closeRecordsPreview(){hide("recordsPreviewModal");document.documentElement.classList.remove("preview-open");document.body.classList.remove("preview-open");}
 
-function selectWorkMode(mode){
-  stopScanner(true);state.workMode=mode;state.started=false;state.stage=mode==="relocation"?"unitBarcode":"rack";
-  document.querySelectorAll(".mode-choice").forEach(function(b){b.classList.toggle("active",(mode==="new"&&b.id==="newInstallModeBtn")||(mode==="relocation"&&b.id==="relocationModeBtn"));});
-  hide("modeGateSection");updateUI();window.scrollTo({top:0,behavior:"smooth"});
-}
-function changeWorkMode(){stopScanner(true);setNewEditMode("");setRelocationEditMode("");state.workMode="";state.started=false;show("modeGateSection");updateUI();window.scrollTo({top:0,behavior:"smooth"});}
-function resetAllWorkData(){
-  try{
-    localStorage.removeItem(CONFIG_KEY);
-    localStorage.removeItem(RECORD_KEY);
-  }catch(err){
-    console.error("work data reset failed",err);
-    toast("전체 데이터를 초기화하지 못했습니다. 다시 시도해 주세요.");
-    return;
-  }
-  workResetGeneration++;
-  state.records=[];
-  state.workMode="";
-  preparedShareCache={};
-  stopScanner(true);
-  clearNewWorkForm();
-  clearRelocationForm();
-  state.editingStage=null;
-  $("editManualCode").value="";
-  $("photoScanInput").value="";
-  $("relocationImportInput").value="";
-  $("recordsPreviewList").replaceChildren();
-  showRecordPanel("new");
-  updateUI();
-  if(!$("updateBanner").classList.contains("hidden"))showUpdateAvailable(pendingServiceWorker);
-  toast("신규 증설과 재배치 데이터를 모두 초기화했습니다.");
-}
-function setNewEditMode(id){
-  editingNewRecordId=id||"";
-  text("saveSlotBtn",editingNewRecordId?"신규 증설 정보 수정 저장":"현재 Slot 저장 후 다음 Slot 스캔");
-  $("cancelNewEditBtn").classList.toggle("hidden",!editingNewRecordId);
-  $("newEditNotice").classList.toggle("hidden",!editingNewRecordId);
-}
-function loadNewRecord(id){
-  var record=state.records.find(function(r){return r.id===id&&(r.workType||"신규 증설")==="신규 증설";});
-  if(!record){toast("불러올 신규 증설 데이터를 찾지 못했습니다.");return;}
-  state.workMode="new";state.started=true;state.ring=clean(record.ring||"");state.office=clean(record.office||"");
-  state.skipRack=record.rack==="생략";state.skipShelf=record.shelf==="생략";state.rack=state.skipRack?"":clean(record.rack||"");state.shelf=state.skipShelf?"":clean(record.shelf||"");
-  state.slot=clean(record.slot||record.unitBarcode||"");state.stage="slot";
-  $("ringName").value=state.ring;$("officeName").value=state.office;$("skipRack").checked=state.skipRack;$("skipShelf").checked=state.skipShelf;
-  $("slotCode").value=state.slot;$("wavelength").value=clean(record.wavelength||"");$("slotNumber").value=clean(record.slotNumber||"");$("memo").value=clean(record.memo||"");
-  var category=UNIT_OPTIONS[record.unitCategory]?record.unitCategory:"";$("unitCategory").value=category;populateUnitNames(record.unitName||"");
-  $("manualUnitName").value=$("unitName").value===clean(record.unitName||"")?"":clean(record.unitName||"");
-  setNewEditMode(record.id);setRelocationEditMode("");updateUI();show("slotSection");showRecordPanel("new");renderRecords();
-  $("slotSection").scrollIntoView({behavior:"smooth",block:"start"});toast("저장된 신규 증설 정보를 불러왔습니다. 수정 후 저장하세요.");
-}
-function setRelocationEditMode(id){
-  editingRelocationId=id||"";
-  text("saveRelocationBtn",editingRelocationId?"재배치 정보 수정 저장":"재배치 정보 저장");
-  $("cancelRelocationEditBtn").classList.toggle("hidden",!editingRelocationId);
-  $("relocationEditNotice").classList.toggle("hidden",!editingRelocationId);
-}
-function clearRelocationForm(){["beforeOffice","beforeRing","beforeSlot","beforeWavelength","afterOffice","afterRing","afterSlot","afterWavelength","unitBarcode","relocationMemo","relocationUnitCategory","relocationManualUnitName"].forEach(function(id){$(id).value="";});populateRelocationUnitNames();setRelocationEditMode("");}
-function setRelocationFormValue(id,value){$(id).value=clean(value||"");}
-function loadRelocationRecord(id){
-  var record=state.records.find(function(r){return r.id===id&&(r.workType||"신규 증설")==="재배치";});
-  if(!record){toast("불러올 재배치 데이터를 찾지 못했습니다.");return;}
-  state.workMode="relocation";state.stage="unitBarcode";setNewEditMode("");
-  ["beforeOffice","beforeRing","beforeSlot","beforeWavelength","afterOffice","afterRing","afterSlot","afterWavelength","unitBarcode","relocationMemo"].forEach(function(id){setRelocationFormValue(id,record[id]||record[id.replace("relocationMemo","memo")]);});
-  var category=UNIT_OPTIONS[record.unitCategory]?record.unitCategory:"";
-  $("relocationUnitCategory").value=category;populateRelocationUnitNames(record.unitName||"");
-  $("relocationManualUnitName").value=$("relocationUnitName").value===clean(record.unitName||"")?"":clean(record.unitName||"");
-  setRelocationEditMode(record.id);updateUI();showRecordPanel("relocation");renderRecords();
-  $("relocationSection").scrollIntoView({behavior:"smooth",block:"start"});
-  toast("저장된 재배치 정보를 2. 재배치 정보 입력란에 불러왔습니다. 재배치 후 정보를 입력하고 수정 저장하세요.");
-}
-function prepareNextRelocation(){
-  ["beforeSlot","afterSlot","unitBarcode"].forEach(function(id){$(id).value="";});
-  state.stage="unitBarcode";
-  $("beforeSlot").focus();
-}
-function saveRelocation(){
-  var selectedUnitName=clean($("relocationUnitName").value),manualUnitName=clean($("relocationManualUnitName").value);
-  var editIndex=editingRelocationId?state.records.findIndex(function(r){return r.id===editingRelocationId;}):-1;
-  var previous=editIndex>=0?state.records[editIndex]:null,now=new Date().toLocaleString();
-  var record={id:previous?previous.id:String(Date.now())+"-"+Math.random().toString(16).slice(2),workType:"재배치",beforeOffice:clean($("beforeOffice").value),beforeRing:clean($("beforeRing").value),beforeSlot:clean($("beforeSlot").value),beforeWavelength:clean($("beforeWavelength").value),unitCategory:clean($("relocationUnitCategory").value),unitName:manualUnitName||selectedUnitName,unitBarcode:clean($("unitBarcode").value),afterOffice:clean($("afterOffice").value),afterRing:clean($("afterRing").value),afterSlot:clean($("afterSlot").value),afterWavelength:clean($("afterWavelength").value),memo:clean($("relocationMemo").value),createdAt:previous&&previous.createdAt?previous.createdAt:now,updatedAt:previous?now:"",ring:"",office:"",rack:"",shelf:"",slot:"",wavelength:"",slotNumber:""};
-  if(editIndex>=0)state.records[editIndex]=record;else state.records.push(record);
-  var updated=editIndex>=0;setRelocationEditMode("");prepareNextRelocation();saveLocal();renderRecords();toast(updated?"재배치 정보를 수정 저장했습니다.":"저장했습니다. 국사·링 정보는 유지되며 Slot과 바코드만 새로 입력하세요.");
-}
-function startUnitBarcodeScan(){state.stage="unitBarcode";startScanner();}
-
-function relocationImportFingerprint(record){return [record.beforeOffice,record.beforeRing,record.beforeSlot,record.beforeWavelength,record.unitName,record.unitBarcode,record.afterOffice,record.afterRing,record.afterSlot,record.afterWavelength,record.createdAt].map(function(v){return clean(v||"");}).join("\u001f");}
-function parseRelocationSheetRows(rows){
-  var headerIndex=rows.findIndex(function(row){return clean(row[0])==="인프라"&&clean(row[1])==="설치국사"&&clean(row[5])==="모듈"&&clean(row[7])==="바코드";});
-  if(headerIndex<0)throw new Error("unsupported relocation format");
-  return rows.slice(headerIndex+1).map(function(row){
-    var values=[row[1],row[2],row[3],row[4],row[5],row[7],row[10],row[11],row[12],row[13],row[14]].map(function(v){return clean(v==null?"":String(v));});
-    if(!values.some(Boolean))return null;
-    return {beforeOffice:values[0],beforeRing:values[1],beforeSlot:values[2],beforeWavelength:values[3],unitName:values[4],unitBarcode:values[5],afterOffice:values[6],afterRing:values[7],afterSlot:values[8],afterWavelength:values[9],createdAt:values[10]};
-  }).filter(Boolean);
-}
-async function importRelocationXlsx(file){
-  if(!file)return;
-  if(file.size>10*1024*1024){toast("10MB 이하의 재배치 XLSX 파일을 선택하세요.");return;}
-  if(!window.XLSX||!XLSX.utils||typeof XLSX.read!=="function"){toast("XLSX 불러오기 모듈을 사용할 수 없습니다. 인터넷 연결 후 다시 시도해 주세요.");return;}
-  var resetGeneration=workResetGeneration;
-  try{
-    var buffer=await file.arrayBuffer();
-    if(resetGeneration!==workResetGeneration)return;
-    var workbook=XLSX.read(buffer,{type:"array",cellDates:false});
-    var sheet=workbook.Sheets[workbook.SheetNames.indexOf("재배치")>=0?"재배치":workbook.SheetNames[0]];
-    if(!sheet)throw new Error("worksheet missing");
-    var rows=XLSX.utils.sheet_to_json(sheet,{header:1,defval:"",raw:false});
-    var parsedRows=parseRelocationSheetRows(rows);
-    var existing={};state.records.filter(function(r){return (r.workType||"신규 증설")==="재배치";}).forEach(function(r){existing[relocationImportFingerprint(r)]=true;});
-    var imported=[];
-    parsedRows.forEach(function(values){
-      var now=new Date().toLocaleString();
-      var record={id:String(Date.now())+"-"+Math.random().toString(16).slice(2),workType:"재배치",beforeOffice:values.beforeOffice,beforeRing:values.beforeRing,beforeSlot:values.beforeSlot,beforeWavelength:values.beforeWavelength,unitCategory:"",unitName:values.unitName,unitBarcode:values.unitBarcode,afterOffice:values.afterOffice,afterRing:values.afterRing,afterSlot:values.afterSlot,afterWavelength:values.afterWavelength,memo:"",createdAt:values.createdAt||now,updatedAt:"",ring:"",office:"",rack:"",shelf:"",slot:"",wavelength:"",slotNumber:""};
-      var key=relocationImportFingerprint(record);if(existing[key])return;existing[key]=true;state.records.push(record);imported.push(record);
-    });
-    if(!imported.length){toast("불러올 신규 재배치 데이터가 없습니다. 파일 양식 또는 중복 데이터를 확인하세요.");return;}
-    saveLocal();renderRecords();showRecordPanel("relocation");
-    if(imported.length===1)loadRelocationRecord(imported[0].id);
-    else{$("relocationRecordsPanel").scrollIntoView({behavior:"smooth",block:"start"});toast(imported.length+"건을 불러왔습니다. 수정할 데이터의 불러오기 버튼을 선택하세요.");}
-  }catch(err){
-    if(resetGeneration!==workResetGeneration)return;
-    console.error("relocation XLSX import failed",err);
-    toast("재배치 XLSX를 불러오지 못했습니다. 이 앱에서 내보낸 재배치 파일인지 확인하세요.");
-  }
-}
-
-function startWork(){
-  var ring=clean($("ringName").value),office=clean($("officeName").value);
-  if(!ring||!office){toast("링명과 국사명을 모두 입력하세요.");return;}
-  state.ring=ring;state.office=office;
-  state.skipRack=$("skipRack").checked;state.skipShelf=$("skipShelf").checked;
-  if(state.skipRack)state.rack="";
-  if(state.skipShelf)state.shelf="";
-  state.started=true;setStage(determineStage());saveLocal();toast("작업을 시작합니다.");
-}
-function editWork(){
-  stopScanner();
-  state.started=false;state.slot="";
-  updateUI();window.scrollTo({top:0,behavior:"smooth"});
-}
-function applyCode(value,format,manual){
-  value=clean(value);
-  if(!value){toast("빈 값은 반영할 수 없습니다.");return;}
-
-  var appliedStage=state.stage;
-  if(state.workMode==="relocation"||appliedStage==="unitBarcode"){
-    $("unitBarcode").value=value;
-    vibrate();toast("유니트바코드가 반영되었습니다.");return;
-  }
-  if(appliedStage==="rack"){
-    state.rack=value;
-    state.shelf=state.skipShelf?"":state.shelf;
-    state.slot="";
-    setStage(state.skipShelf?"slot":"shelf");
-  }else if(appliedStage==="shelf"){
-    state.shelf=value;
-    state.slot="";
-    setStage("slot");
-  }else{
-    state.slot=value;
-    $("slotCode").value=value;
-    show("slotSection");
-    window.setTimeout(function(){$("wavelength").focus();},120);
-  }
-
-  saveLocal();
-  updateUI();
-  vibrate();
-  toast(stageLabel(appliedStage)+" 값이 반영되었습니다.");
-}
-
-function cancelSlot(){
-  state.slot="";$("slotCode").value="";$("wavelength").value="";$("slotNumber").value="";$("unitCategory").value="";populateUnitNames();$("manualUnitName").value="";$("memo").value="";
-  setNewEditMode("");hide("slotSection");setStage("slot");
-}
-function saveSlot(){
-  var slotNo=clean($("slotNumber").value);
-  var unitCategory=clean($("unitCategory").value),selectedUnitName=clean($("unitName").value),manualUnitName=clean($("manualUnitName").value);
-  var unitName=manualUnitName||selectedUnitName;
-  if(!state.slot){toast("Slot 코드를 먼저 등록하세요.");return;}
-  if(!/^[0-9A-F][0-9]{2}$/.test(slotNo)){toast("Slot Number는 첫 글자 0~9 또는 A~F, 뒤 두 자리는 숫자여야 합니다.");return;}
-  if(!unitName){toast("유니트명을 선택하거나 직접 입력하세요.");return;}
-  if(selectedUnitName&&!unitCategory){toast("목록에서 선택하려면 장비 카테고리를 선택하세요.");return;}
-  var editIndex=editingNewRecordId?state.records.findIndex(function(r){return r.id===editingNewRecordId;}):-1;
-  var previous=editIndex>=0?state.records[editIndex]:null,now=new Date().toLocaleString();
-  var record={
-    id:previous?previous.id:String(Date.now())+"-"+Math.random().toString(16).slice(2),workType:"신규 증설",
-    ring:state.ring,office:state.office,
-    rack:state.skipRack?"생략":state.rack,
-    shelf:state.skipShelf?"생략":state.shelf,
-    slot:state.slot,wavelength:clean($("wavelength").value),
-    slotNumber:slotNo,unitCategory:unitCategory,unitName:unitName,unitBarcode:state.slot,
-    memo:clean($("memo").value),createdAt:previous&&previous.createdAt?previous.createdAt:now,updatedAt:previous?now:""
-  };
-  if(editIndex>=0)state.records[editIndex]=record;else state.records.push(record);
-  var updated=editIndex>=0;cancelSlot();saveLocal();renderRecords();toast(updated?"신규 증설 정보를 수정 저장했습니다.":"저장했습니다. 다음 Slot을 스캔하세요.");
-}
-
 function onScan(decodedText,decodedResult){
   var value=normalizeDecodedValue(decodedText);if(!value||state.scanLocked)return;
   var fmt=(decodedResult&&decodedResult.format)||"Barcode/QR";
@@ -576,66 +335,9 @@ function onScan(decodedText,decodedResult){
   stopScanner(true).then(function(){applyCode(value,fmt,false);setTimeout(function(){state.scanLocked=false;},400);});
 }
 
-function openCodeEdit(stage){
-  if(stage==="rack"&&state.skipRack){toast("Rack 스캔 생략 상태입니다.");return;}
-  if(stage==="shelf"&&state.skipShelf){toast("Shelf 스캔 생략 상태입니다.");return;}
-  state.editingStage=stage;
-  var current=stage==="rack"?state.rack:stage==="shelf"?state.shelf:state.slot;
-  text("codeEditTitle",stageLabel(stage)+" 바코드 수정");
-  text("codeEditCurrent","현재 값: "+(current||"미등록"));
-  $("editManualCode").value=current||"";
-  show("codeEditModal");
-  document.documentElement.classList.add("edit-open");
-  document.body.classList.add("edit-open");
-}
-function closeCodeEdit(){
-  hide("codeEditModal");
-  document.documentElement.classList.remove("edit-open");
-  document.body.classList.remove("edit-open");
-}
-function beginEditRescan(){
-  var stage=state.editingStage;
-  closeCodeEdit();
-  if(!stage)return;
-  setStage(stage);
-  startScanner();
-}
-function applyEditedManual(){
-  var value=clean($("editManualCode").value).toUpperCase().replace(/[^A-Z0-9]/g,"");
-  if(!value){toast("영문 대문자와 숫자만 입력하세요.");return;}
-  var stage=state.editingStage;
-  if(stage==="rack"){
-    state.rack=value;
-  }else if(stage==="shelf"){
-    state.shelf=value;
-  }else if(stage==="slot"){
-    state.slot=value;
-    $("slotCode").value=value;
-    show("slotSection");
-  }
-  saveLocal();updateUI();closeCodeEdit();toast(stageLabel(stage)+" 값을 수정했습니다.");
-}
-function clearNewWorkForm(){
-  setNewEditMode("");
-  state.ring="";state.office="";state.rack="";state.shelf="";state.slot="";
-  state.skipRack=false;state.skipShelf=false;state.stage="rack";state.started=false;
-  ["ringName","officeName","manualCode","slotCode","wavelength","slotNumber","unitCategory","manualUnitName","memo"].forEach(function(id){
-    $(id).value="";
-  });
-  populateUnitNames();
-  $("skipRack").checked=false;$("skipShelf").checked=false;
-}
-function resetCurrentInput(){
-  if(!confirm("입력 중인 기본정보와 Rack·Shelf·Slot 값을 모두 초기화하시겠습니까?\\n저장된 XLSX 데이터는 삭제되지 않습니다."))return;
-  stopScanner(true).then(function(){
-    clearNewWorkForm();
-    saveLocal();updateUI();toast("입력 중인 정보를 초기화했습니다.");
-    window.scrollTo({top:0,behavior:"smooth"});
-  });
-}
 function scanPhotoFile(file){
   if(!file)return;
-  var resetGeneration=workResetGeneration;
+  var resetGeneration=scanSession;
   ensureScannerLibrary().then(async function(){
     setScannerStatus("고해상도 사진을 ZXing-C++로 분석하고 있습니다.");
     var direct=await window.ZXingWASM.readBarcodes(file,{formats:activeFormats(),tryHarder:true,tryRotate:true,tryInvert:true,tryDenoise:true,tryDownscale:true,maxNumberOfSymbols:4,minLineCount:1,textMode:"Plain"});
@@ -646,11 +348,11 @@ function scanPhotoFile(file){
     var nativeResult=await decodeWithNative(c);if(nativeResult){bmp.close&&bmp.close();return nativeResult;}
     var img=ctx.getImageData(0,0,c.width,c.height),z=await decodeWithZXing(img);bmp.close&&bmp.close();return z;
   }).then(function(result){
-    if(resetGeneration!==workResetGeneration)return;
+    if(resetGeneration!==scanSession)return;
     if(!result||!result.text)throw new Error("not found");
     return stopScanner(true).then(function(){applyCode(result.text,result.format||"ZXing-C++ 사진",false);});
   }).catch(function(err){
-    if(resetGeneration!==workResetGeneration)return;
+    if(resetGeneration!==scanSession)return;
     console.error(err);setScannerStatus("사진에서 코드를 찾지 못했습니다.","error");toast("사진에서 코드를 인식하지 못했습니다.");
   })
   .finally(function(){$("photoScanInput").value="";});
@@ -668,7 +370,7 @@ function getRegionRects(video){
   }else if(state.scanMode==="small"){
     centered("소형-중앙",0.72,0.72);centered("소형-강화",0.48,0.48);centered("소형-가로",0.78,0.42);
   }else{
-    setNewEditMode("");
+
     centered("자동-중앙",0.82,0.78);centered("자동-소형",0.54,0.58);centered("자동-가로",0.92,0.46);
   }
   return regions;
@@ -768,7 +470,7 @@ function recordDecodeTime(ms){
 }
 async function decodeFrame(){
   if(!state.scanning||state.decodeBusy||state.scanLocked)return;
-  var resetGeneration=workResetGeneration;
+  var resetGeneration=scanSession;
   var video=$("scannerVideo");if(!video.videoWidth||video.readyState<2)return;analyzeFrameQuality(video);if(state.focusPending)return;
   var cfg=profileConfig(),now=performance.now();if(now-state.lastDecodeAt<cfg.interval)return;
   if(cfg.qualitySkip&&(state.quality.brightness<30||state.quality.sharpness<3))return;
@@ -793,7 +495,7 @@ async function decodeFrame(){
         fastResults=await Promise.all([decodeWithNative(fastFrame.canvas),decodeWithZXing(fastFrame.imageData,false),decodeWithZXing(rotatedFastFrame.imageData,false)]);
       }else fastResults=await Promise.all([decodeWithNative(fastFrame.canvas),decodeWithZXing(fastFrame.imageData,false)]);
     }
-    if(resetGeneration!==workResetGeneration)return;
+    if(resetGeneration!==scanSession)return;
     var fastHits=0;
     for(var fr=0;fr<fastResults.length&&!state.scanLocked;fr++){
       var fastResult=fastResults[fr];if(!fastResult)continue;fastHits++;
@@ -808,11 +510,11 @@ async function decodeFrame(){
       var f2=renderRegion(video,rect2,(variant+1)%4);
       setScannerStatus(stageLabel(state.stage)+" 정밀 보강 탐색 · 2영역 병렬 · 시도 "+state.decodeAttempts,"ready");
       var results=await Promise.all([decodeWithZXing(img1,true),decodeWithZXing(f2.imageData,true)]);
-      if(resetGeneration!==workResetGeneration)return;
+      if(resetGeneration!==scanSession)return;
       for(var i=0;i<results.length&&!state.scanLocked;i++){var result=results[i];if(result){state.zxingHit={value:normalizeDecodedValue(result.text),at:Date.now()};onScan(result.text,result);}}
     }
-  }catch(e){if(resetGeneration===workResetGeneration){state.decodeErrors++;state.lastDecodeError=e&&e.message||String(e);if(state.decodeErrors<4||state.decodeErrors%20===0)console.warn("decode error",e);}}
-  finally{if(resetGeneration===workResetGeneration){recordDecodeTime(performance.now()-started);state.decodeBusy=false;}}
+  }catch(e){if(resetGeneration===scanSession){state.decodeErrors++;state.lastDecodeError=e&&e.message||String(e);if(state.decodeErrors<4||state.decodeErrors%20===0)console.warn("decode error",e);}}
+  finally{if(resetGeneration===scanSession){recordDecodeTime(performance.now()-started);state.decodeBusy=false;}}
 }
 
 function scanningLoop(){if(!state.scanning)return;decodeFrame();state.animationId=requestAnimationFrame(scanningLoop);}
@@ -1037,13 +739,13 @@ async function startAutoFocusMonitor(){
 }
 async function startScanner(){
   if(state.scanning)return;
-  var resetGeneration=workResetGeneration;
+  var resetGeneration=scanSession;
   openScannerModal();updateModeUI();resetCandidates();setScannerStatus("ZXing-C++ WASM 엔진을 준비하고 있습니다.");
   try{
     await ensureScannerLibrary();if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error("카메라 API 미지원");
     if(!state.videoDevices.length){var permission=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});permission.getTracks().forEach(function(t){t.stop();});await waitMs(120);}
     var devices=await navigator.mediaDevices.enumerateDevices();
-    if(resetGeneration!==workResetGeneration)return;
+    if(resetGeneration!==scanSession)return;
     populateCameraSelect(devices,state.selectedCameraId);
     var chosen=state.selectedCameraId
       ?state.videoDevices.find(function(d){return d.deviceId===state.selectedCameraId;})
@@ -1053,27 +755,28 @@ async function startScanner(){
       :{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}};
     var constraints={audio:false,video:videoConstraints};
     var stream;
-    if(resetGeneration!==workResetGeneration)return;
+    if(resetGeneration!==scanSession)return;
     try{
       stream=await navigator.mediaDevices.getUserMedia(constraints);
     }catch(cameraError){
-      if(resetGeneration!==workResetGeneration)return;
+      if(resetGeneration!==scanSession)return;
       if(state.selectedCameraId||!chosen)throw cameraError;
       state.autoSelectedCameraId="";
       stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}}});
     }
-    if(resetGeneration!==workResetGeneration){stream.getTracks().forEach(function(t){t.stop();});return;}
+    if(resetGeneration!==scanSession){stream.getTracks().forEach(function(t){t.stop();});return;}
     state.stream=stream;
     var video=$("scannerVideo");video.srcObject=state.stream;await video.play();
-    if(resetGeneration!==workResetGeneration)return;
+    if(resetGeneration!==scanSession)return;
     state.scanning=true;state.scanLocked=false;state.decodeBusy=false;state.frameIndex=0;state.decodeAttempts=0;state.decodeErrors=0;state.regionIndex=0;state.variantIndex=0;state.lastDecodeError="";state.scanStartedAt=performance.now();state.fastMissSince=state.scanStartedAt;state.decodeTimes=[];state.lastFrameSignature=null;state.nativeHit=null;state.zxingHit=null;
     setScannerStatus(stageLabel(state.stage)+" 인식 대기 · "+(state.autoFocusEnabled?"자동초점":"자동초점 OFF")+" · 다중 프레임 검증","ready");setupCameraControls();await startAutoFocusMonitor();scanningLoop();
   }catch(err){
-    if(resetGeneration!==workResetGeneration)return;
+    if(resetGeneration!==scanSession)return;
     console.error(err);state.scanning=false;setScannerStatus("카메라 또는 WASM 엔진을 실행하지 못했습니다: "+(err.message||err),"error");
   }
 }
 function stopScanner(closeModal){
+  scanSession++;
   if(state.animationId)cancelAnimationFrame(state.animationId);
   clearAutoFocusMonitor();state.animationId=0;state.scanning=false;state.decodeBusy=false;state.scanLocked=false;resetCandidates();
   if(state.stream){state.stream.getTracks().forEach(function(t){t.stop();});state.stream=null;}
@@ -1104,13 +807,13 @@ function buildXlsxPackage(filterType){
       ?[
         "",r.beforeOffice||"",r.beforeRing||"",r.beforeSlot||"",r.beforeWavelength||"",r.unitName||"",
         "",r.unitBarcode||"","",
-        "",r.afterOffice||"",r.afterRing||"",r.afterSlot||"",r.afterWavelength||"",r.createdAt||""
+        "",r.afterOffice||"",r.afterRing||"",r.afterSlot||"",r.afterWavelength||"",workDate(r.createdAt)
       ]
       :[
         r.ring||"",r.office||"",
         "","","","",
         r.rack||"",r.shelf||"",r.slotNumber||"",r.wavelength||"",r.unitName||"",r.slot||"",
-        r.createdAt||"","",r.memo||""
+        workDate(r.createdAt),"",r.memo||""
       ]);
   });
   var sheet=XLSX.utils.aoa_to_sheet(rows);
@@ -1201,7 +904,7 @@ function buildShareText(filterType){
         "재배치 후 슬롯: "+shareValue(r.afterSlot),
         "재배치 후 파장: "+shareValue(r.afterWavelength),
         "비고: "+shareValue(r.memo),
-        "등록시각: "+shareValue(r.createdAt)
+        "구축일자: "+shareValue(workDate(r.createdAt))
       );
     }else{
       lines.push(
@@ -1215,7 +918,7 @@ function buildShareText(filterType){
         "장비 카테고리: "+shareValue(r.unitCategory),
         "유니트명: "+shareValue(r.unitName),
         "비고: "+shareValue(r.memo),
-        "등록시각: "+shareValue(r.createdAt)
+        "구축일자: "+shareValue(workDate(r.createdAt))
       );
     }
   });
@@ -1230,11 +933,6 @@ async function copyShareText(content){
     document.body.appendChild(area);area.select();area.setSelectionRange(0,area.value.length);
     var copied=document.execCommand&&document.execCommand("copy");area.remove();return !!copied;
   }catch(err){console.warn("clipboard fallback unavailable",err);return false;}
-}
-function updateShareButtonLabels(){
-  document.querySelectorAll(".kakao-share").forEach(function(button){
-    button.textContent=isAndroidDevice()?"내용 복사 + XLSX 저장":"카카오톡 파일+내용 공유";
-  });
 }
 function shareFingerprint(filterType){
   return filterType+"|"+state.records.filter(function(r){
@@ -1293,36 +991,48 @@ async function shareRecordText(filterType){
     await fallbackToCopyAndDownload();
   }
 }
+function relocationImportFingerprint(record){return [record.beforeOffice,record.beforeRing,record.beforeSlot,record.beforeWavelength,record.unitName,record.unitBarcode,record.afterOffice,record.afterRing,record.afterSlot,record.afterWavelength,workDate(record.createdAt)].map(function(v){return clean(v||"");}).join("\u001f");}
+function parseRelocationSheetRows(rows){
+  var headerIndex=rows.findIndex(function(row){return clean(row[0])==="인프라"&&clean(row[1])==="설치국사"&&clean(row[5])==="모듈"&&clean(row[7])==="바코드";});
+  if(headerIndex<0)throw new Error("unsupported relocation format");
+  return rows.slice(headerIndex+1).map(function(row){
+    var values=[row[1],row[2],row[3],row[4],row[5],row[7],row[10],row[11],row[12],row[13],row[14]].map(function(v){return clean(v==null?"":String(v));});
+    if(!values.some(Boolean))return null;
+    return {beforeOffice:values[0],beforeRing:values[1],beforeSlot:values[2],beforeWavelength:values[3],unitName:values[4],unitBarcode:values[5],afterOffice:values[6],afterRing:values[7],afterSlot:values[8],afterWavelength:values[9],createdAt:values[10]};
+  }).filter(Boolean);
+}
+async function importRelocationXlsx(file){
+  if(!file)return;
+  if(file.size>10*1024*1024){toast("10MB 이하의 재배치 XLSX 파일을 선택하세요.");return;}
+  if(!window.XLSX||!XLSX.utils||typeof XLSX.read!=="function"){toast("XLSX 불러오기 모듈을 사용할 수 없습니다. 인터넷 연결 후 다시 시도해 주세요.");return;}
+  var resetGeneration=workResetGeneration;
+  try{
+    var buffer=await file.arrayBuffer();
+    if(resetGeneration!==workResetGeneration)return;
+    var workbook=XLSX.read(buffer,{type:"array",cellDates:false});
+    var sheet=workbook.Sheets[workbook.SheetNames.indexOf("재배치")>=0?"재배치":workbook.SheetNames[0]];
+    if(!sheet)throw new Error("worksheet missing");
+    var rows=XLSX.utils.sheet_to_json(sheet,{header:1,defval:"",raw:false});
+    var parsedRows=parseRelocationSheetRows(rows);
+    var existing={};state.records.filter(function(r){return (r.workType||"신규 증설")==="재배치";}).forEach(function(r){const key=relocationImportFingerprint(r);existing[key]=(existing[key]||0)+1;});
+    var imported=[];
+    parsedRows.forEach(function(values){
+      var now=workDate(new Date());
+      var record={id:String(Date.now())+"-"+Math.random().toString(16).slice(2),workType:"재배치",beforeOffice:values.beforeOffice,beforeRing:values.beforeRing,beforeSlot:values.beforeSlot,beforeWavelength:values.beforeWavelength,unitCategory:"",unitName:values.unitName,unitBarcode:values.unitBarcode,afterOffice:values.afterOffice,afterRing:values.afterRing,afterSlot:values.afterSlot,afterWavelength:values.afterWavelength,memo:"",createdAt:workDate(values.createdAt)||now,updatedAt:"",ring:"",office:"",rack:"",shelf:"",slot:"",wavelength:"",slotNumber:""};
+      var key=relocationImportFingerprint(record);if(existing[key]){existing[key]--;return;}imported.push(record);
+    });
+    if(!imported.length){toast("불러올 신규 재배치 데이터가 없습니다. 파일 양식 또는 중복 데이터를 확인하세요.");return;}
+    if(!persist(state.records.concat(imported)))return;
+    listing("relocation");
+    if(imported.length===1)edit(imported[0]);
+    else{toast(imported.length+"건을 불러왔습니다. 수정할 데이터의 불러오기 버튼을 선택하세요.");}
+  }catch(err){
+    if(resetGeneration!==workResetGeneration)return;
+    console.error("relocation XLSX import failed",err);
+    toast("재배치 XLSX를 불러오지 못했습니다. 이 앱에서 내보낸 재배치 파일인지 확인하세요.");
+  }
+}
 
-
-$("newInstallModeBtn").addEventListener("click",function(){selectWorkMode("new");});
-$("relocationModeBtn").addEventListener("click",function(){selectWorkMode("relocation");});
-$("resetAllWorkBtn").addEventListener("click",function(){$("resetAllWorkDialog").showModal();});
-$("resetAllWorkForm").addEventListener("submit",function(event){
-  if(event.submitter===$("confirmResetAllWorkBtn"))resetAllWorkData();
-});
-$("changeModeBtn").addEventListener("click",changeWorkMode);
-$("newChangeModeBtn").addEventListener("click",changeWorkMode);
-$("scanUnitBarcodeBtn").addEventListener("click",startUnitBarcodeScan);
-$("saveRelocationBtn").addEventListener("click",saveRelocation);
-$("cancelRelocationEditBtn").addEventListener("click",function(){clearRelocationForm();toast("재배치 데이터 수정을 취소했습니다.");});
-$("resetRelocationBtn").addEventListener("click",function(){clearRelocationForm();toast("재배치 입력값을 초기화했습니다.");});
-$("relocationUnitCategory").addEventListener("change",function(){populateRelocationUnitNames();});
-$("relocationManualUnitName").addEventListener("input",function(){this.value=this.value.replace(/[\u0000-\u001F\u007F]/g,"").slice(0,80);});
-$("unitBarcode").addEventListener("input",function(){this.value=this.value.toUpperCase().replace(/[\u0000-\u001F\u007F]/g,"").slice(0,128);});
-$("startWorkBtn").addEventListener("click",startWork);
-$("editWorkBtn").addEventListener("click",editWork);
-$("scanBtn").addEventListener("click",startScanner);
-$("rackSelectBtn").addEventListener("click",function(){openCodeEdit("rack");});
-$("shelfSelectBtn").addEventListener("click",function(){openCodeEdit("shelf");});
-$("slotSelectBtn").addEventListener("click",function(){openCodeEdit("slot");});
-$("editRescanBtn").addEventListener("click",beginEditRescan);
-$("editManualApplyBtn").addEventListener("click",applyEditedManual);
-$("closeCodeEditBtn").addEventListener("click",closeCodeEdit);
-$("editManualCode").addEventListener("input",function(){
-  this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,64);
-});
-$("resetCurrentBtn").addEventListener("click",resetCurrentInput);
 $("photoScanInput").addEventListener("change",function(){
   if(this.files&&this.files[0])scanPhotoFile(this.files[0]);
 });
@@ -1392,15 +1102,6 @@ $("zoomSlider").addEventListener("input",function(){
     state.cameraCapabilities.track.applyConstraints({advanced:[{zoom:value}]}).catch(function(){});
   }
 });
-$("manualBtn").addEventListener("click",function(){
-  var v=clean($("manualCode").value).toUpperCase().replace(/[^A-Z0-9]/g,"");
-  if(!v){toast("영문 대문자와 숫자만 입력하세요.");return;}
-  applyCode(v,"수동 입력",true);
-  $("manualCode").value="";
-});
-$("manualCode").addEventListener("input",function(){
-  this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,64);
-});
 $("unitCategory").addEventListener("change",function(){populateUnitNames();});
 $("manualUnitName").addEventListener("input",function(){this.value=this.value.replace(/[\u0000-\u001F\u007F]/g,"").slice(0,80);});
 $("slotNumber").addEventListener("input",function(){
@@ -1410,45 +1111,288 @@ $("slotNumber").addEventListener("input",function(){
   }
 });
 $("saveSlotBtn").addEventListener("click",saveSlot);
-$("cancelNewEditBtn").addEventListener("click",function(){cancelSlot();toast("신규 증설 데이터 수정을 취소했습니다.");});
-$("cancelSlotBtn").addEventListener("click",cancelSlot);
-$("newRecordsTab").addEventListener("click",function(){showRecordPanel("new");});
-$("relocationRecordsTab").addEventListener("click",function(){showRecordPanel("relocation");});
-$("deleteAllNewBtn").addEventListener("click",function(){deleteAllRecordsByType("신규 증설");});
-$("deleteAllRelocationBtn").addEventListener("click",function(){deleteAllRecordsByType("재배치");});
-$("newPreviewBtn").addEventListener("click",function(){openRecordsPreview("신규 증설");});
-$("relocationPreviewBtn").addEventListener("click",function(){openRecordsPreview("재배치");});
-$("closeRecordsPreviewBtn").addEventListener("click",closeRecordsPreview);
-$("previewBackBtn").addEventListener("click",closeRecordsPreview);
-$("recordsPreviewModal").addEventListener("click",function(e){if(e.target===$("recordsPreviewModal"))closeRecordsPreview();});
-$("previewCsvBtn").addEventListener("click",function(){exportXLSX(previewFilterType);});
-$("previewShareBtn").addEventListener("pointerdown",function(){prepareSharePayload(previewFilterType);});
-$("previewShareBtn").addEventListener("click",function(){shareRecordText(previewFilterType);});
-$("newCsvBtn").addEventListener("click",function(){exportXLSX("신규 증설");});
-$("newShareBtn").addEventListener("pointerdown",function(){prepareSharePayload("신규 증설");});
-$("newShareBtn").addEventListener("click",function(){shareRecordText("신규 증설");});
-$("relocationCsvBtn").addEventListener("click",function(){exportXLSX("재배치");});
-$("relocationImportBtn").addEventListener("click",function(){$("relocationImportInput").click();});
-$("relocationImportInput").addEventListener("change",function(){var file=this.files&&this.files[0];this.value="";importRelocationXlsx(file);});
-$("relocationShareBtn").addEventListener("pointerdown",function(){prepareSharePayload("재배치");});
-$("relocationShareBtn").addEventListener("click",function(){shareRecordText("재배치");});
-
 function environmentCheck(){
   var okSecure=location.protocol==="https:"||location.hostname==="localhost";
   var okCamera=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
   if(okSecure&&okCamera){text("envStatus","HTTPS 및 카메라 API 사용 가능");$("envStatus").className="status ok";}
   else if(!okSecure){text("envStatus","HTTPS가 아니므로 카메라가 차단될 수 있습니다.");$("envStatus").className="status bad";}
   else{text("envStatus","현재 브라우저에서 카메라 API를 사용할 수 없습니다.");$("envStatus").className="status bad";}
-  updateShareButtonLabels();
+  
 }
-function hasUnsavedWork(){
-  if(state.scanning||state.slot||state.rack||state.shelf)return true;
-  if(editingRelocationId||editingNewRecordId)return true;
-  var ids=state.workMode==="relocation"?
-    ["beforeOffice","beforeRing","beforeSlot","beforeWavelength","relocationUnitCategory","relocationUnitName","relocationManualUnitName","unitBarcode","afterOffice","afterRing","afterSlot","afterWavelength","relocationMemo"]:
-    ["ringName","officeName","wavelength","slotNumber","unitCategory","unitName","manualUnitName","memo","manualCode"];
-  return ids.some(function(id){var el=$(id);return el&&clean(el.value);});
+// Forms and navigation. Only commit an edit after comparing it with the saved row.
+const types={new:"신규 증설",relocation:"재배치"};
+const locationKeys=["beforeRing","beforeOffice","beforeSlot","beforeWavelength","afterRing","afterOffice","afterSlot","afterWavelength"];
+const fields={ring:"링명",office:"국사명",rack:"Rack",shelf:"Shelf",unitBarcode:"유니트 바코드",slotNumber:"슬롯 번호",wavelength:"파장",unitCategory:"장비 카테고리",unitName:"유니트명",memo:"비고"};
+locationKeys.forEach((k,i)=>fields[k]=(i<4?"재배치 전 ":"재배치 후 ")+["링명","국사명","슬롯","파장"][i%4]);
+const value=id=>clean($(id).value);
+const kind=r=>r.workType===types.relocation?"relocation":"new";
+let scanSession=0,tab="all",original=null,pending=null,position=0,action="",draft=null;
+const dirty=new Set();
+function persist(records){
+  try{localStorage.setItem(RECORD_KEY,JSON.stringify(records));}
+  catch(e){toast("기기에 저장하지 못했습니다. 저장 공간을 확인하세요.");return false;}
+  state.records=records;
+  preparedShareCache={};
+  text("count",records.length+"건");
+  return true;
 }
+function updateUI(){
+  const page=state.workMode||"home";
+  for(const id of ["home","new","relocation","list"])$(id).hidden=id!==page;
+  text("count",state.records.length+"건");
+  for(const key of ["Rack","Shelf"]){
+    const id=key.toLowerCase();
+    $(id+"Code").disabled=document.querySelector('[data-scan="'+id+'"]').disabled=$("skip"+key).checked;
+  }
+  if(types[page]){
+    const header=$(page).querySelector("h1");
+    header.lastChild.textContent=" "+types[page]+(original?" 기록 수정":page==="new"?" · Slot 입력":" 정보 입력");
+    text("saveSlotBtn",original?"변경사항 확인":"저장 후 다음 Slot");
+    text("saveRelocationBtn",original?"변경사항 확인":"재배치 저장");
+    $("scanUnitBarcodeBtn").lastChild.textContent=original?" 재스캔":" 스캔";
+    $("resetCurrentBtn").hidden=$("resetRelocationBtn").hidden=!!original;
+  }
+  if(page==="list")renderRecords();
+}
+function go(mode){
+  hide("toast");
+  stopScanner(true);
+  state.workMode=mode;
+  document.body.dataset.mode=mode;
+  updateUI();
+  window.scrollTo(0,mode==="list"?position:0);
+}
+function listing(filter="all"){
+  tab=filter;position=0;$("search").value="";$("tools").hidden=true;
+  go("list");
+}
+function hasUnsavedWork(){return !!(dirty.size||original||state.scanning||!$("scannerModal").classList.contains("hidden"));}
+function remember(){
+  if(original)return;
+  const config=basic();
+  try{localStorage.setItem(CONFIG_KEY,JSON.stringify(config));}catch(e){toast("기본 정보를 저장할 수 없습니다.");}
+}
+function basic(){
+  const skipRack=$("skipRack").checked,skipShelf=$("skipShelf").checked;
+  return {ring:value("ringName"),office:value("officeName"),skipRack,skipShelf,
+    rack:skipRack?"":value("rackCode"),shelf:skipShelf?"":value("shelfCode")};
+}
+function startScan(stage){
+  state.stage=stage;
+  startScanner();
+}
+function applyCode(code){
+  const stage=state.stage;
+  const input=$(stage==="unitBarcode"?stage:stage+"Code");
+  input.value=clean(code);
+  dirty.add(state.workMode);
+  if(stage==="rack"||stage==="shelf")remember();
+  input.scrollIntoView({block:"nearest"});
+  toast(stageLabel(stage)+" 인식 완료");
+}
+function resetFields(mode){
+  $(mode).querySelectorAll("input,textarea,select").forEach(el=>{
+    if(el.type==="checkbox")el.checked=false;else el.value="";
+  });
+  if(mode==="new")populateUnitNames();else populateRelocationUnitNames();
+  dirty.delete(mode);
+}
+function clearInputs(){
+  original=pending=draft=null;
+  resetFields("new");resetFields("relocation");
+  try{localStorage.removeItem(CONFIG_KEY);}catch(e){}
+}
+function edit(r){
+  original=r;position=window.scrollY;
+  const mode=kind(r),rel=mode==="relocation";
+  draft=Array.from($(mode).querySelectorAll("input,select,textarea"),el=>[el,el.value,el.checked]);
+  draft.modified=dirty.has(mode);
+  if(rel){
+    locationKeys.forEach(k=>$(k).value=r[k]||"");
+    $("unitBarcode").value=r.unitBarcode||"";$("relocationMemo").value=r.memo||"";
+  }else{
+    for(const key of ["Rack","Shelf"]){
+      const code=r[key.toLowerCase()];
+      $("skip"+key).checked=code==="생략";
+      $(key.toLowerCase()+"Code").value=code==="생략"?"":code||"";
+    }
+    $("ringName").value=r.ring||"";$("officeName").value=r.office||"";
+    $("slotCode").value=r.slot||r.unitBarcode||"";
+    for(const k of ["slotNumber","wavelength","memo"])$(k).value=r[k]||"";
+  }
+  $(rel?"relocationUnitCategory":"unitCategory").value=r.unitCategory||"";
+  (rel?populateRelocationUnitNames:populateUnitNames)(r.unitName);
+  $(rel?"relocationManualUnitName":"manualUnitName").value=$(rel?"relocationUnitName":"unitName").value?"":r.unitName||"";
+  go(mode);
+}
+function leaveEdit(){
+  const mode=kind(original);
+  for(const [el,v,checked] of draft){
+    el.value=v;
+    if(el.type==="checkbox")el.checked=checked;
+    if(el.id==="unitCategory")populateUnitNames();
+    if(el.id==="relocationUnitCategory")populateRelocationUnitNames();
+  }
+  if(!draft.modified)dirty.delete(mode);
+  draft=original=pending=null;
+  go("list");
+}
+function saveSlot(){
+  const rel=state.workMode==="relocation";
+  const cfg=basic(), now=workDate(new Date());
+  const r={...original,id:original?original.id:Date.now()+"-"+Math.random().toString(16).slice(2),
+    createdAt:workDate(original?.createdAt)||now,updatedAt:original?now:"",workType:types[state.workMode],
+    unitCategory:value(rel?"relocationUnitCategory":"unitCategory"),
+    unitName:value(rel?"relocationManualUnitName":"manualUnitName")||value(rel?"relocationUnitName":"unitName"),
+    unitBarcode:value(rel?"unitBarcode":"slotCode"),memo:value(rel?"relocationMemo":"memo")};
+  if(rel){
+    locationKeys.forEach(k=>r[k]=value(k));
+    for(const k of ["ring","office","rack","shelf","slot","slotNumber","wavelength"])r[k]="";
+  }else{
+    if(!cfg.ring||!cfg.office)return toast("링명과 국사명을 입력하세요.");
+    if(!cfg.skipRack&&!cfg.rack||!cfg.skipShelf&&!cfg.shelf)return toast("Rack과 Shelf를 입력하거나 생략하세요.");
+    if(!r.unitBarcode)return toast("Slot 바코드를 입력하세요.");
+    if(!/^[0-9A-F][0-9]{2}$/.test(value("slotNumber")))return toast("슬롯 번호는 첫 글자 0~9 또는 A~F, 뒤 두 자리는 숫자입니다.");
+    if(!r.unitName)return toast("유니트명을 선택하거나 직접 입력하세요.");
+    Object.assign(r,{ring:cfg.ring,office:cfg.office,rack:cfg.skipRack?"생략":cfg.rack,shelf:cfg.skipShelf?"생략":cfg.shelf,
+      slot:r.unitBarcode,slotNumber:value("slotNumber"),wavelength:value("wavelength")});
+  }
+  if(original){
+    const diff=Object.keys(fields).filter(k=>(original[k]||"")!==(r[k]||""));
+    if(!diff.length)return toast("변경된 항목이 없습니다.");
+    pending=r;
+    $("changes").className=rel?"rel":"new";
+    $("diff").innerHTML=diff.map(k=>"<section><b>"+fields[k]+"</b><p>기존　"+esc(original[k]||"—")+"</p><strong>변경　"+esc(r[k]||"—")+"</strong></section>").join("");
+    $("changes").showModal();return;
+  }
+  if(!persist([...state.records,r]))return;
+  if(rel){
+    for(const k of ["beforeSlot","afterSlot","unitBarcode"])$(k).value="";
+  }else{
+    remember();
+    for(const k of ["slotCode","wavelength","slotNumber","unitCategory","manualUnitName","memo"])$(k).value="";
+    populateUnitNames();
+  }
+  dirty.delete(state.workMode);
+  toast("저장했습니다. 다음 "+(rel?"유니트":"Slot")+"를 입력하세요.");
+  $(rel?"unitBarcode":"slotCode").scrollIntoView({block:"nearest"});
+}
+function renderRecords(){
+  const rows=state.records;
+  const counts={all:rows.length,new:0,relocation:0};
+  rows.forEach(r=>counts[kind(r)]++);
+  document.querySelectorAll("[data-tab]").forEach(el=>{
+    const k=el.dataset.tab;
+    el.textContent=(types[k]||"전체")+" "+counts[k];el.setAttribute("aria-pressed",k===tab);
+  });
+  document.querySelectorAll("[data-type]").forEach(el=>{
+    const k=el.dataset.type;el.disabled=!counts[k];el.textContent=types[k]+" "+counts[k]+"건";
+  });
+  $("deleteAllNewBtn").disabled=!counts.new;$("deleteAllRelocationBtn").disabled=!counts.relocation;
+  const q=value("search").toLowerCase(),manage=!$("tools").hidden;
+  $("rows").innerHTML=rows.map((r,i)=>{
+    const k=kind(r);
+    if(tab!=="all"&&tab!==k||q&&!Object.values(r).join(" ").toLowerCase().includes(q))return "";
+    const location=k==="new"?[r.office,r.ring,r.slotNumber,r.wavelength].filter(Boolean).join(" · "):
+      ([r.beforeOffice,r.beforeRing,r.beforeSlot].filter(Boolean).join(" · ")||r.beforeWavelength||"미입력")+" → "+
+      ([r.afterOffice,r.afterRing,r.afterSlot].filter(Boolean).join(" · ")||r.afterWavelength||"미입력");
+    return '<div class="entry '+k+'"><button data-edit="'+i+'"><span>'+types[k]+'</span><b>'+esc(r.unitName||"—")+'</b> '+esc(r.unitBarcode||r.slot||"—")+'<small>'+esc(location)+'</small></button>'+
+      (manage?'<button class="danger" data-delete="'+i+'">삭제</button>':'')+'</div>';
+  }).reverse().join("")||"<p>표시할 기록이 없습니다.</p>";
+}
+function runExport(k){
+  const type=types[k];
+  if(action==="preview")openRecordsPreview(type);
+  else if(action==="excel")exportXLSX(type);
+  else shareRecordText(type);
+}
+function init(){
+  const pair=document.createElement("div");
+  pair.className="double";
+  const slotLabel=$("slotNumber").closest("label");
+  slotLabel.before(pair);
+  pair.append(slotLabel,$("wavelength").closest("label"));
+  populateUnitNames();populateRelocationUnitNames();restoreLocal();
+  $("rackCode").value=state.rack;$("shelfCode").value=state.shelf;
+  text("version","v"+APP_VERSION);
+  environmentCheck();updateUI();ensureScannerLibrary().catch(()=>{});
+  for(const k of locationKeys)$(k).setAttribute("aria-label",fields[k]);
+  $("newInstallModeBtn").onclick=()=>go("new");
+  $("relocationModeBtn").onclick=()=>go("relocation");
+  $("resetAllWorkBtn").onclick=()=>$("resetAllWorkDialog").showModal();
+  $("resetAllWorkForm").onsubmit=e=>{
+    if(e.submitter!==$("confirmResetAllWorkBtn"))return;
+    if(persist([])){workResetGeneration++;clearInputs();updateUI();toast("초기화했습니다.");}
+  };
+  for(const mode of Object.keys(types)){
+    $(mode).oninput=()=>dirty.add(mode);
+    $(mode).onchange=e=>{
+      dirty.add(mode);
+      if(mode==="new"){
+        if(e.target.type==="checkbox")updateUI();
+        remember();
+      }
+    };
+  }
+  $("relocationUnitCategory").onchange=()=>populateRelocationUnitNames();
+  $("unitBarcode").oninput=function(){this.value=this.value.toUpperCase().replace(/[\x00-\x1f\x7f]/g,"").slice(0,128);};
+  $("scanUnitBarcodeBtn").onclick=()=>startScan("unitBarcode");
+  $("saveRelocationBtn").onclick=saveSlot;
+  $("commit").onclick=()=>{
+    if(!pending||!original)return;
+    $("changes").close();
+    if(persist(state.records.map(r=>r===original?pending:r))){leaveEdit();toast("1건을 수정했습니다.");}
+  };
+  $("resetCurrentBtn").onclick=$("resetRelocationBtn").onclick=()=>{
+    if(confirm("현재 입력값을 초기화할까요?")){
+      resetFields(state.workMode);if(state.workMode==="new")remember();updateUI();
+    }
+  };
+  $("search").oninput=renderRecords;
+  if(isAndroidDevice()){
+    document.querySelector(".exports").insertAdjacentHTML("beforeend",'<small style="grid-column:1/-1">카카오톡 공유 시 내용을 복사하고 XLSX를 저장합니다.</small>');
+  }
+  $("manage").onclick=()=>{$("tools").hidden=!$("tools").hidden;renderRecords();};
+  $("relocationImportBtn").onclick=()=>$("relocationImportInput").click();
+  $("relocationImportInput").onchange=function(){const f=this.files[0];this.value="";if(f)importRelocationXlsx(f);};
+  function removeRows(test,label){
+    if(confirm(label+" 삭제할까요? 복구할 수 없습니다.")&&persist(state.records.filter(r=>!test(r))))renderRecords();
+  }
+  $("deleteAllNewBtn").onclick=()=>removeRows(r=>kind(r)==="new","신규 증설 전체를");
+  $("deleteAllRelocationBtn").onclick=()=>removeRows(r=>kind(r)==="relocation","재배치 전체를");
+  $("ui").onclick=e=>{
+    const btn=e.target.closest("button");if(!btn)return;
+    const d=btn.dataset;
+    if("dismiss" in d)btn.closest("dialog").close();
+    if(d.scan)startScan(d.scan);
+    if("back" in d||"list" in d||"cancel" in d){
+      if(original){if(!dirty.has(state.workMode)||confirm("수정을 취소할까요?"))leaveEdit();return;}
+      if("list" in d)listing();
+      else{
+        if("cancel" in d){
+          if(!confirm("현재 입력값을 취소할까요?"))return;
+          resetFields(state.workMode);if(state.workMode==="new")remember();
+        }
+        go("");
+      }
+    }
+    if(d.tab){tab=d.tab;renderRecords();}
+    if(d.edit)edit(state.records[+d.edit]);
+    if(d.delete)removeRows(r=>r===state.records[+d.delete],"선택한 기록을");
+    if(d.action){
+      action=d.action;
+      if(tab!=="all")return runExport(tab);
+      $("choice").querySelector("h2").textContent={preview:"미리보기",share:"카카오톡 공유",excel:"XLSX 저장"}[action]+" · 작업 선택";
+      $("choice").showModal();
+    }
+    if(d.type){$("choice").close();runExport(d.type);}
+  };
+  $("closeRecordsPreviewBtn").onclick=$("previewBackBtn").onclick=closeRecordsPreview;
+  $("recordsPreviewModal").onclick=e=>{if(e.target===$("recordsPreviewModal"))closeRecordsPreview();};
+  $("previewCsvBtn").onclick=()=>exportXLSX(previewFilterType);
+  $("previewShareBtn").onclick=()=>shareRecordText(previewFilterType);
+}
+
 function showUpdateAvailable(worker,remoteVersion){
   pendingServiceWorker=worker||pendingServiceWorker;
   var dirty=hasUnsavedWork();
@@ -1461,17 +1405,7 @@ async function resetInputsForUpdate(){
   if(!hasUnsavedWork()){showUpdateAvailable(pendingServiceWorker);return;}
   if(!confirm("입력 중인 내용을 모두 초기화하시겠습니까?\n이미 저장된 신규 증설·재배치 데이터와 XLSX 파일은 삭제되지 않습니다."))return;
   await stopScanner(true);
-  if(state.workMode==="relocation"){
-    clearRelocationForm();
-  }else{
-    state.ring="";state.office="";state.rack="";state.shelf="";state.slot="";
-    state.skipRack=false;state.skipShelf=false;state.stage="rack";state.started=false;
-    ["ringName","officeName","manualCode","slotCode","wavelength","slotNumber","unitCategory","manualUnitName","memo"].forEach(function(id){if($(id))$(id).value="";});
-    populateUnitNames();$("skipRack").checked=false;$("skipShelf").checked=false;
-    hide("workflowSection");hide("slotSection");show("siteSection");show("startWorkBtn");hide("editWorkBtn");
-  }
-  saveLocal();updateUI();showUpdateAvailable(pendingServiceWorker);
-  toast("입력 내용을 초기화했습니다. 이제 업데이트할 수 있습니다.");
+  clearInputs(); updateUI(); showUpdateAvailable(pendingServiceWorker);
 }
 function activateWaitingWorker(force){
   if(hasUnsavedWork()&&!force){showUpdateAvailable(pendingServiceWorker);toast("입력 내용을 먼저 저장하거나 초기화해 주세요.");return;}
@@ -1501,6 +1435,7 @@ function registerServiceWorker(){
     if(updateReloading)return;updateReloading=true;location.reload();
   });
   navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(function(reg){
+    if(!reg)return;
     if(reg.waiting)showUpdateAvailable(reg.waiting);
     reg.addEventListener("updatefound",function(){
       var worker=reg.installing;if(!worker)return;
@@ -1522,6 +1457,5 @@ setInterval(checkAppVersion,5*60*1000);
 document.addEventListener("visibilitychange",function(){if(document.hidden)stopScanner(true);});
 window.addEventListener("pagehide",function(){stopScanner(true);});
 
-populateUnitNames();populateRelocationUnitNames();restoreLocal();state.workMode="";show("modeGateSection");environmentCheck();updateUI();
-ensureScannerLibrary().catch(function(){});
+init();
 })();
