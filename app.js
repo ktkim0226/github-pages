@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 
-var APP_VERSION="1.1.0";
+var APP_VERSION="1.1.1";
 var pendingServiceWorker=null;
 var updateReloading=false;
 var preparedShareCache={};
@@ -335,11 +335,210 @@ function onScan(decodedText,decodedResult){
   stopScanner(true).then(function(){applyCode(value,fmt,false);setTimeout(function(){state.scanLocked=false;},400);});
 }
 
+// Find clusters of parallel edges and small matrix codes in the original pixel grid.
+function locate(p,w,h){
+ const l=w+1,A=new Int32Array(l*(h+1)), B=new Int32Array(A.length);
+ for(let y=1;y<h;y++){
+  let a=0,b=0;
+  for(let x=1,i=y*w+1,j=(y+1)*l+2;x<w;x++,i++,j++){
+   a+=Math.min(135,Math.abs(p[i]-p[i-1]));
+   b+=Math.min(135,Math.abs(p[i]-p[i-w]));
+   A[j]=a+A[j-l]; B[j]=b+B[j-l];
+  }
+ }
+ function box(M,i,x,y){return (M[i]-M[i-x]-M[i-y*l]+M[i-y*l-x])/(x*y)}
+ let bar={score:0}, qr={score:0};
+ for(let y=22;y<=h;y+=3)for(let x=22;x<=w;x+=3){
+  let i=y*l+x;
+  const weight=1-0.85*(((x-11)/w-.5)**2+((y-11)/h-.5)**2);
+  let a=box(A,i,22,22),b=box(B,i,22,22);
+  let s=(Math.min(a,b)*.75+Math.max(a,b)*.25)*weight;
+  if(s>qr.score)qr={x:x-11,y:y-11,score:s};
+  for(let dir=0;dir<2;dir++){
+   let dx=dir?9:42,dy=dir?42:9;
+   if(x<dx||y<dy)continue;
+   s=(box(dir?B:A,i,dx,dy)-box(dir?A:B,i,dx,dy)*1.3)*weight;
+   if(s>bar.score)bar={x:x-dx/2,y:y-dy/2,dir,score:s};
+  }
+ }
+ return {bar,qr};
+}
+async function readFocused(im,live=false){
+ const W=im.videoWidth||im.width,H=im.videoHeight||im.height,c=document.createElement("canvas"),ctx=c.getContext("2d",{willReadFrequently:true});
+ const ratio=Math.max(W,H)/640,w=c.width=Math.round(W/ratio),h=c.height=Math.round(H/ratio);
+ ctx.imageSmoothingQuality="high";ctx.drawImage(im,0,0,w,h);
+ const raw=ctx.getImageData(0,0,w,h).data,p=new Uint8Array(w*h);
+ for(let j=0;j<p.length;j++)p[j]=raw[j*4+1];
+ // Average several source pixels per cell to prevent aliasing on WebKit.
+ if(!live&&ratio>=3){
+  c.width=w*3;c.height=h*3;ctx.drawImage(im,0,0,c.width,c.height);
+  const d=ctx.getImageData(0,0,c.width,c.height).data;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   let sum=0;
+   for(let t=0;t<3;t++){
+    const k=1+12*((3*y+t)*w+x);
+    sum+=d[k]+d[k+4]+d[k+8];
+   }
+   p[y*w+x]=Math.round(sum/9);
+  }
+ }
+ const {bar,qr}=locate(p,w,h);
+ const allowed=activeFormats(),preferQR=qr.score>bar.score*1.3;
+ for(const square of [preferQR,!preferQR]){
+  const formats=allowed.filter(f=>(square?["QRCode","DataMatrix","MicroQRCode"]:["Code128","Code93"]).includes(f));
+  if(!formats.length)continue;
+  const {x,y,dir,score}=square?qr:bar;
+  if(!score)continue;
+  const initial=Math.max(2,Math.min(7,ratio));
+  // Try native resolution, then compensate for glare, tilt and weak contrast.
+  const passes=square?[[initial,0,0],[3,0,60],[3,0,0],[4,0,1]]:
+    [[initial,0,0],[3,0,210],[4,-.25,0],[4,.25,0],[3,0,1],[3,0,0]];
+  for(const [scale,angle,threshold] of (live?passes.slice(0,2):passes)){
+   const span=square?104:540,height=square?104:84;
+   c.width=Math.round(span*scale);c.height=Math.round(height*scale);
+   ctx.translate(c.width/2,c.height/2);if(dir)ctx.rotate(-Math.PI/2);
+   ctx.rotate(angle);ctx.imageSmoothingQuality="high";ctx.drawImage(im,-x*scale,-y*scale,W*scale/ratio,H*scale/ratio);
+   const img=ctx.getImageData(0,0,c.width,c.height);
+   if(threshold===1)enhance(img);
+   else if(threshold)for(let i=0,d=img.data;i<d.length;i+=4)d[i]=d[i+1]=d[i+2]=d[i+1]>threshold?255:0;
+   const rs=await ZXingWASM.readBarcodes(img,{formats,tryHarder:true,tryRotate:true,tryInvert:false,tryDownscale:false,minLineCount:1,textMode:"Plain",maxNumberOfSymbols:1});
+   const r=rs.find(a=>a.text&&!a.error&&a.isValid!==false);
+   if(r)return r;
+  }
+  if(square&&!live&&preferQR&&formats.includes("QRCode")){
+   const r=await rectifyQR(im,{x:x&~1,y:y&~1},ratio);
+   if(r)return r;
+  }
+  if(live)break;
+ }
+}
+function enhance(img){
+ const {width:w,height:h,data:d}=img,L=w+1,A=new Int32Array(L*(h+1));
+ for(let y=0;y<h;y++){
+  let sum=0;
+  for(let x=0,i=y*w,j=(y+1)*L+1;x<w;x++,i++,j++){
+   sum+=d[4*i+1];A[j]=A[j-L]+sum;
+  }
+ }
+ for(let y=0;y<h;y++){
+  let t=Math.max(0,y-18)*L,b=Math.min(h,y+19)*L;
+  for(let x=0,i=y*w*4;x<w;x++,i+=4){
+   const l=Math.max(0,x-18),r=Math.min(w,x+19),mean=(A[b+r]-A[b+l]-A[t+r]+A[t+l])*L/((b-t)*(r-l));
+   d[i]=d[i+1]=d[i+2]=128+5*(d[i+1]-mean);
+  }
+ }
+}
+// Rectify very small version-1 QR codes. Use only fixed QR structures
+// (finder patterns, separators and timing lines) to estimate the grid.
+function grids(p,w,h,q){
+ const find=[],samples=[],fits=[];
+ for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++)
+  find.push([i,j,Math.max(Math.abs(i),Math.abs(j))===2?1:-1]);
+ function pixel(x,y){
+  const xx=Math.floor(x),yy=Math.floor(y),r=x-xx,s=y-yy,i=xx+w*yy;
+  return (p[i]*(1-r)+p[i+1]*r)*(1-s)+(p[i+w]*(1-r)+p[i+w+1]*r)*s;
+ }
+ let best=-1,fit;
+ function score(a){
+  const [x,y,dx,dy,sx,sy]=a;
+  let sum=0;
+  for(let i=0;i<samples.length;i++){
+   const el=samples[i],u=el[0],v=el[1];sum+=el[2]*pixel(x+u*dx+v*sx,y+u*dy+v*sy);
+  }
+  return sum/samples.length;
+ }
+ // Locate three finder centres in a roughly axis-aligned symbol, any quarter turn.
+ for(let rot=0;rot<4;rot++){
+  samples.length=0;
+  const ux=[1,0,-1,0][rot],uy=[0,1,0,-1][rot];
+  for(const [cx,cy] of [[-7,-7],[7,-7],[-7,7]])for(const [i,j,f] of find)
+   samples.push([cx+i,cy+j,f===1?1.05:-.55]);
+  let local=0,seed;
+  for(let m=5;m<=10;m+=.2){
+   const delta=16;
+   for(let x=q.x-delta;x<=q.x+delta;x+=2)for(let y=q.y-delta;y<=q.y+delta;y+=2){
+    const a=[x,y,m*ux,m*uy,-m*uy,m*ux],s=score(a);
+    if(s>local){local=s;seed=a}
+   }
+  }
+  if(!seed)continue;
+  for(let i=-2;i<=2;i++)samples.push([i,-4,i%2?1:-1],[-4,i,i%2?1:-1]);
+  for(let i=0;i<8;i++)samples.push([-3,-10+i,0.45],[-10+i,-3,0.45],[3,-10+i,.45],[10-i,-3,.45],[-3,10-i,.45],[-10+i,3,.45]);
+  let a=seed,s=score(a);
+  for(let step of [1.5,.8,.35,.2,.12,.07,.035]){
+   for(let n=0;n<4;n++){
+    let changed=false;
+    for(let k=0;k<6;k++)for(let sign of [-1,1]){
+     let b=a.slice();b[k]+=sign*step/(k<2?1:7);let t=score(b);
+     if(t>s){s=t;a=b;changed=true}
+    }
+    if(!changed)break;
+   }
+  }
+  fits.push({a,s});if(s>best){best=s;fit=a}
+ }
+ if(!fit||best<15)return [];
+ return {fits};
+}
+async function rectifyQR(im,q,ratio){
+ const c=document.createElement('canvas'),ctx=c.getContext('2d',{willReadFrequently:true});
+ const w=c.width=c.height=320;
+ ctx.drawImage(im,160-q.x*ratio,160-q.y*ratio);
+ const raw=ctx.getImageData(0,0,w,w).data,p=new Uint8Array(w*w);
+ for(let j=0;j<p.length;j++)p[j]=raw[j*4+1];
+ const g=grids(p,w,w,{x:160,y:160});
+ if(!g.fits)return;
+ c.width=c.height=116;
+ for(const {a,s} of g.fits.sort((a,b)=>b.s-a.s)){
+ if(s<52)continue;
+ for(let mid of [135,115,155,95,175]){
+ // Fit quadratic distortion by maximizing module contrast. ZXing verifies parity.
+ let params=Array(12).fill(0),vals=[];
+ function score(par){
+ let v=0;
+ for(let j=-10;j<=10;j++)for(let i=-10;i<=10;i++){
+ const u=i/10,b=j/10;
+ let x=a[0]+i*a[2]+j*a[4]+par[0]+u*par[1]+b*par[2]+par[3]*u*b+par[4]*u*u+par[5]*b*b,
+ y=a[1]+i*a[3]+j*a[5]+par[6]+u*par[7]+b*par[8]+par[9]*u*b+par[10]*u*u+par[11]*b*b;
+ let k=Math.round(x)+Math.round(y)*w;
+ let val=(p[k]+p[k-1]+p[k+1]+p[k-w]+p[k+w])/5;
+ vals[21*(j+10)+i+10]=val;
+ v+=Math.min(100,Math.abs(val-mid));
+ }
+ return v;
+ }
+ let best=score(params);
+ for(let step of [1.5,1,.5,.25]){
+ for(let n=0;n<4;n++)for(let k=0;k<12;k++)for(let sign of [1,-1]){
+ let t=params.slice();t[k]+=step*sign;
+ let v=score(t);if(v>best){best=v;params=t}
+ }
+ score(params);
+ for(let th=65;th<=195;th+=5){
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,116,116);ctx.fillStyle='#000';
+ vals.forEach((v,j)=>{if(v<th)ctx.fillRect(16+j%21*4,16+Math.floor(j/21)*4,4,4)})
+ const [r]=await ZXingWASM.readBarcodes(ctx.getImageData(0,0,116,116),{formats:['QRCode'],isPure:true,textMode:'Plain'});
+ if(r&&r.text&&!r.error&&r.isValid!==false)return r;
+ }
+ }
+ }
+}
+}
+
 function scanPhotoFile(file){
   if(!file)return;
   var resetGeneration=scanSession;
-  ensureScannerLibrary().then(async function(){
+  return ensureScannerLibrary().then(async function(){
     setScannerStatus("고해상도 사진을 ZXing-C++로 분석하고 있습니다.");
+    if(typeof createImageBitmap==="function"){
+      let bitmap;
+      try{
+        bitmap=await createImageBitmap(file);
+        const focused=await readFocused(bitmap);
+        if(focused)return focused;
+      }catch(err){console.warn("Focused decode",err);}
+      finally{if(bitmap&&bitmap.close)bitmap.close();}
+    }
     var direct=await window.ZXingWASM.readBarcodes(file,{formats:activeFormats(),tryHarder:true,tryRotate:true,tryInvert:true,tryDenoise:true,tryDownscale:true,maxNumberOfSymbols:4,minLineCount:1,textMode:"Plain"});
     if(direct&&direct.length)return direct.find(function(x){return x.text&&!x.error;})||direct[0];
     var bmp=await createImageBitmap(file),max=3600,scale=Math.min(1,max/Math.max(bmp.width,bmp.height));
@@ -496,6 +695,11 @@ async function decodeFrame(){
       }else fastResults=await Promise.all([decodeWithNative(fastFrame.canvas),decodeWithZXing(fastFrame.imageData,false)]);
     }
     if(resetGeneration!==scanSession)return;
+    if(!fastResults.some(Boolean)&&state.decodeAttempts%3===0){
+      const focused=await readFocused(video,true);
+      if(resetGeneration!==scanSession)return;
+      if(focused)fastResults.push({...focused,engine:"ZXing-Focused"});
+    }
     var fastHits=0;
     for(var fr=0;fr<fastResults.length&&!state.scanLocked;fr++){
       var fastResult=fastResults[fr];if(!fastResult)continue;fastHits++;
